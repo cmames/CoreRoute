@@ -20,17 +20,16 @@ import { CoreRouteResponse } from './core-route-response.js';
  * @description Augmentation of the built-in 'http' module to add custom properties.
  *
  * This module augmentation extends the `http.IncomingMessage` interface
- * to include the `params` property (for dynamic route parameters) and the optional
+ * to include the `params` property (for dynamic route parameters), the
+ * `query` property (for query string parameters) and the optional
  * `payload` property (for attaching decoded authentication or middleware data).
  */
 declare module 'http' {
     /**
      * Interface augmentation for `http.IncomingMessage`.
      *
-     * Adds `params` and `payload` properties to the `IncomingMessage` interface.
-     * @interface IncomingMessage
-     * @extends http.IncomingMessage
-     **/
+     * Adds `params`, `query`, and `payload` properties to the `IncomingMessage` interface.
+     */
     interface IncomingMessage {
         /**
          * Object storing route parameters extracted from the URL path during dynamic routing.
@@ -39,6 +38,15 @@ declare module 'http' {
          * @type {Record<string, string>}
          */
         params: Record<string, string>;
+
+        /**
+         * Object storing query string parameters parsed from the request URL.
+         * Repeated keys are automatically grouped into a string array.
+         *
+         * @property query
+         * @type {Record<string, string | string[]>}
+         */
+        query: Record<string, string | string[]>;
 
         /**
          * Optional object used by guards or middlewares to attach request-scoped data
@@ -50,6 +58,7 @@ declare module 'http' {
         payload?: Record<string, unknown>;
     }
 }
+
   
 /**
  * Interface defining the structure of a route.
@@ -491,6 +500,20 @@ export class CoreRoute {
                         }
                     }
                     req.params = params;
+                    
+                    const query: Record<string, string | string[]> = {};
+                    for (const [key, value] of url.searchParams.entries()) {
+                        const existing = query[key];
+                        if (existing === undefined) {
+                            query[key] = value;
+                        } else if (Array.isArray(existing)) {
+                            existing.push(value);
+                        } else {
+                            query[key] = [existing, value];
+                        }
+                    }
+                    req.query = query;
+
                     const coreRes = new CoreRouteResponse(res);
                     this.#applyCorsHeaders(res);
                     try {
@@ -618,7 +641,7 @@ export class CoreRoute {
             }
         });
     }
-    
+
     /**
      * Centralized error handler for sending error responses to the client.<br>
      * This method sets the appropriate HTTP status code and sends a plain text error message.<br>
