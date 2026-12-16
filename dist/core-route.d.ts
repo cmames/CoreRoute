@@ -14,17 +14,16 @@ import { CoreRouteResponse } from './core-route-response.js';
  * @description Augmentation of the built-in 'http' module to add custom properties.
  *
  * This module augmentation extends the `http.IncomingMessage` interface
- * to include the `params` property (for dynamic route parameters) and the optional
+ * to include the `params` property (for dynamic route parameters), the
+ * `query` property (for query string parameters) and the optional
  * `payload` property (for attaching decoded authentication or middleware data).
  */
 declare module 'http' {
     /**
      * Interface augmentation for `http.IncomingMessage`.
      *
-     * Adds `params` and `payload` properties to the `IncomingMessage` interface.
-     * @interface IncomingMessage
-     * @extends http.IncomingMessage
-     **/
+     * Adds `params`, `query`, and `payload` properties to the `IncomingMessage` interface.
+     */
     interface IncomingMessage {
         /**
          * Object storing route parameters extracted from the URL path during dynamic routing.
@@ -33,6 +32,14 @@ declare module 'http' {
          * @type {Record<string, string>}
          */
         params: Record<string, string>;
+        /**
+         * Object storing query string parameters parsed from the request URL.
+         * Repeated keys are automatically grouped into a string array.
+         *
+         * @property query
+         * @type {Record<string, string | string[]>}
+         */
+        query: Record<string, string | string[]>;
         /**
          * Optional object used by guards or middlewares to attach request-scoped data
          * (such as a decoded JWT payload or authenticated user details) for downstream handlers.

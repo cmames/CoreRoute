@@ -10,6 +10,7 @@
 
 ![GitHub top language](https://img.shields.io/github/languages/top/cmames/coreroute)
 ![GitHub code size in bytes](https://img.shields.io/github/languages/code-size/cmames/coreroute)
+![Socket Badge](https://badge.socket.dev/npm/package/coreroute/latest)
 
 CoreRoute is a zero-dependency HTTP and HTTPS router for Node.js applications. Designed for projects, microservices, and prototypes that need clean routing, sequential route guards, and static file serving without the overhead of heavy frameworks.
 
@@ -38,18 +39,19 @@ Written entirely in TypeScript for native ESM, CoreRoute provides an intuitive A
   * Attach request-scoped data (such as decoded JWT claims) to `req.payload` for downstream handlers.
   * Execution stops automatically if a guard ends the response or returns `false`.
 
-* **Dynamic Route Parameters:**
-  * Define named segments in URL patterns (e.g., `/products/:productId`, `/blog/:category/:postId`).
-  * Access extracted parameters directly via `req.params`.
+* **Dynamic Route Parameters and Query Strings:**
+  * Define named segments in URL patterns (e.g., `/products/:productId`, `/blog/:category/:postId`) and read them via `req.params`.
+  * Access parsed URL query parameters directly via `req.query` (repeated keys are automatically grouped into string arrays).
 
 * **Chainable Response Wrapper (`CoreRouteResponse`):**
   * Express-like response helpers including `res.status()`, `res.set()`, `res.type()`, `res.json()`, `res.send()`, and `res.end()`.
   * Automatic `Content-Type` inference for strings, JSON objects, and binary `Buffer` payloads using magic number detection.
 
-* **Static File Serving:**
+* **Hardened Static File Serving and Request Handling:**
   * Serve static assets from a local directory with a single call (`router.serveStaticFiles('./public')`).
   * Automatic `index.html` resolution for directories and MIME type mapping.
-  * Blocks access to hidden dotfiles (such as `.htaccess` or `.env`) with HTTP 403.
+  * Built-in protection against directory traversal attacks (`../`), null bytes, malformed URLs, and hidden dotfiles (such as `.env` or `.htaccess`).
+  * Safe error handling that logs internal exceptions server-side without leaking stack traces or internal details to clients.
 
 * **Built-in CORS and HTTPS Support:**
   * Sensible default CORS headers customizable globally via `setCors()` and inspectable via `getCors()`.
@@ -87,9 +89,12 @@ router.get('/', (req, res) => {
     res.status(200).send('Welcome to CoreRoute!');
 });
 
-// Dynamic route with URL parameter
+// Dynamic route with URL parameter and query string (e.g., /user/42?fields=email)
 router.get('/user/:id', (req, res) => {
-    res.status(200).json({ userId: req.params.id });
+    res.status(200).json({
+        userId: req.params.id,
+        query: req.query
+    });
 });
 
 // Guard middleware attaching data to req.payload
@@ -135,9 +140,12 @@ router.get('/', (req, res) => {
     res.status(200).send('Welcome to CoreRoute!');
 });
 
-// Dynamic route with URL parameter
+// Dynamic route with URL parameter and query string (e.g., /user/42?fields=email)
 router.get('/user/:id', (req, res) => {
-    res.status(200).json({ userId: req.params.id });
+    res.status(200).json({
+        userId: req.params.id,
+        query: req.query
+    });
 });
 
 // Guard middleware

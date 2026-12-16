@@ -394,6 +394,20 @@ export class CoreRoute {
                         }
                     }
                     req.params = params;
+                    const query = {};
+                    for (const [key, value] of url.searchParams.entries()) {
+                        const existing = query[key];
+                        if (existing === undefined) {
+                            query[key] = value;
+                        }
+                        else if (Array.isArray(existing)) {
+                            existing.push(value);
+                        }
+                        else {
+                            query[key] = [existing, value];
+                        }
+                    }
+                    req.query = query;
                     const coreRes = new CoreRouteResponse(res);
                     this.#applyCorsHeaders(res);
                     try {
