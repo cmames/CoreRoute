@@ -5,18 +5,27 @@ on:
     branches:
       - main
 
+permissions:
+  contents: write   # Nécessaire pour pousser les tags Git
+  id-token: write   # Nécessaire pour Trusted Publishing (OIDC) vers npm
+
 jobs:
   tagging_and_publish:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Setup Node.js pour ESLint et npm publish
+
+      - name: Setup Node.js pour ESLint, Build et npm publish
         uses: actions/setup-node@v4
         with:
-          node-version: 18.19.0
+          node-version: '22'
+          registry-url: 'https://registry.npmjs.org/'
+
+      - name: Mettre à jour npm pour le support OIDC
+        run: npm install -g npm@latest
 
       - name: Installer les dépendances
-        run: npm install
+        run: npm ci
 
       - name: Run ESLint Check
         id: eslint-check
@@ -44,8 +53,8 @@ jobs:
       - name: Créer et Pousser le tag Git Conditionnel
         run: |
           GIT_TAG="${{ steps.set_git_tag.outputs.GIT_TAG }}"
-          git tag "${GIT_TAG}"
-          git push origin --tags
+          git tag -f "${GIT_TAG}"
+          git push origin "refs/tags/${GIT_TAG}" -f
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -55,20 +64,10 @@ jobs:
           echo "❌ ESLint a détecté des erreurs. La publication sur npm est annulée."
           exit 1
 
-      - name: Configurer Node.js pour npm publish
+      - name: Compiler le projet TypeScript
         if: steps.set_git_tag.outputs.ESLINT_STATUS == 'success'
-        uses: actions/setup-node@v4
-        with:
-          node-version: 18.19
-          registry-url: https://registry.npmjs.org/
+        run: npm run build --if-present
 
-      - name: Authentification auprès de npm
+      - name: Publier sur npm via Trusted Publishing (OIDC)
         if: steps.set_git_tag.outputs.ESLINT_STATUS == 'success'
-        run: |
-          npm config set //registry.npmjs.org/:_authToken=$NPM_TOKEN
-        env:
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
-
-      - name: Publier sur npm
-        if: steps.set_git_tag.outputs.ESLINT_STATUS == 'success'
-        run: npm publish
+        run: npm publish --provenance --access public
