@@ -373,7 +373,14 @@ export class CoreRoute {
             }
         }
         const requestUrl = req.url || '/';
-        const url = new URL(requestUrl, `http://${req.headers.host}`);
+        let url;
+        try {
+            url = new URL(requestUrl, 'http://localhost');
+        }
+        catch {
+            this.#errorHandler(res, 400, "Bad Request");
+            return;
+        }
         if (routesArray) {
             for (const route of routesArray) {
                 const routeRegexResult = route.regex.exec(url.pathname);
@@ -393,12 +400,18 @@ export class CoreRoute {
                         const result = route.handler(req, coreRes);
                         if (this.#isPromise(result)) {
                             result.catch((error) => {
-                                this.#errorHandler(res, 500, "Internal Server Error : " + (error instanceof Error ? error.message : String(error)));
+                                console.error('CoreRoute - Async handler error:', error);
+                                if (!res.headersSent) {
+                                    this.#errorHandler(res, 500, "Internal Server Error");
+                                }
                             });
                         }
                     }
                     catch (error) {
-                        this.#errorHandler(res, 500, "Internal Server Error : " + error);
+                        console.error('CoreRoute - Sync handler error:', error);
+                        if (!res.headersSent) {
+                            this.#errorHandler(res, 500, "Internal Server Error");
+                        }
                     }
                     return;
                 }
@@ -408,7 +421,7 @@ export class CoreRoute {
             this.#staticHandler(req, res);
         }
         else {
-            this.#errorHandler(res, 404, "Route Not Found"); // 404 si pas de route API correspondante et pas de fichiers statiques
+            this.#errorHandler(res, 404, "Route Not Found");
         }
     }
     /**
@@ -423,68 +436,88 @@ export class CoreRoute {
     }
     /**
      * Handles requests for static files.<br>
-     * Attempts to read and serve a file from the configured static folder.<br>
-     * If the file is found, it is streamed to the response. If not found, a 404 error is sent.<br>
+     * Resolves and validates the requested path against the configured static root directory
+     * to prevent directory traversal attacks, then delegates file streaming.<br>
      *<br>
      * @private
      * @param {http.IncomingMessage} req The incoming HTTP request object.
      * @param {http.ServerResponse} res The HTTP server response object.
      */
     #staticHandler(req, res) {
-        const requestUrl = req.url || '';
-        let filePath = path.join(this.#staticFolder, requestUrl);
-        fs.stat(filePath, (statErr, stats) => {
-            if (!statErr && stats.isDirectory()) { // Si c'est un dossier
-                const indexPath = path.join(filePath, 'index.html'); // Construisez le chemin vers index.html dans ce dossier
+        let pathname;
+        try {
+            const parsedUrl = new URL(req.url || '/', 'http://localhost');
+            pathname = decodeURIComponent(parsedUrl.pathname);
+        }
+        catch {
+            this.#errorHandler(res, 400, "Bad Request");
+            return;
+        }
+        if (pathname.includes('\0')) {
+            this.#errorHandler(res, 400, "Bad Request");
+            return;
+        }
+        const resolvedRoot = path.resolve(this.#staticFolder);
+        const resolvedPath = path.resolve(resolvedRoot, `.${pathname}`);
+        // Enforce strict containment inside the static root folder
+        if (resolvedPath !== resolvedRoot && !resolvedPath.startsWith(resolvedRoot + path.sep)) {
+            this.#errorHandler(res, 403, "Forbidden");
+            return;
+        }
+        // Block any path segment starting with a dot (e.g. .env, .htaccess, .git/config)
+        const relativePath = path.relative(resolvedRoot, resolvedPath);
+        const hasHiddenSegment = relativePath.split(path.sep).some(segment => segment.startsWith('.'));
+        if (hasHiddenSegment) {
+            this.#errorHandler(res, 403, "Forbidden");
+            return;
+        }
+        fs.stat(resolvedPath, (statErr, stats) => {
+            if (!statErr && stats.isDirectory()) {
+                const indexPath = path.join(resolvedPath, 'index.html');
                 fs.access(indexPath, fs.constants.R_OK, (indexAccessErr) => {
-                    if (!indexAccessErr) { // Si index.html existe
-                        filePath = indexPath; // Servez index.html à la place du dossier
+                    if (!indexAccessErr) {
+                        this.#serveFile(indexPath, req, res);
                     }
                     else {
-                        // Si index.html n'existe pas dans le dossier, vous pouvez décider de faire autre chose,
-                        // par exemple afficher une liste du contenu du dossier (ce qui est plus complexe à implémenter),
-                        // ou simplement retourner une erreur 404 (comportement simple par défaut).
-                        // Pour l'instant, on va retourner 404 si index.html n'est pas trouvé.
                         this.#errorHandler(res, 404, "File Not Found");
                     }
-                    // Continuez à servir le fichier (qui est maintenant soit le fichier index.html trouvé, soit toujours le fichier initialement demandé s'il ne s'agissait pas d'un dossier)
-                    this.#serveFile(filePath, req, res); // Extraction de la logique de service de fichier dans une fonction séparée (voir étape suivante)
                 });
             }
-            else { // Si ce n'est pas un dossier, ou si fs.stat a retourné une erreur (fichier non trouvé, etc.), on essaie de servir le chemin tel quel (comportement actuel).
-                this.#serveFile(filePath, req, res); // Utilisez la fonction #serveFile pour servir le fichier (nouvelle fonction, voir ci-dessous)
+            else {
+                this.#serveFile(resolvedPath, req, res);
             }
         });
     }
-    ;
     /**
-     * Serve a file<br>
+     * Streams a validated static file to the HTTP response.<br>
      * If the file is found, it is streamed to the response. If not found, a 404 error is sent.<br>
      *<br>
      * @private
-     * @param {string} filePath The path an file name.
+     * @param {string} filePath The validated absolute path to the file.
      * @param {http.IncomingMessage} req The incoming HTTP request object.
      * @param {http.ServerResponse} res The HTTP server response object.
      */
     #serveFile(filePath, req, res) {
-        const dotfile = /^.*\/\..*$/;
-        if (dotfile.test(filePath)) {
-            this.#errorHandler(res, 403, "Forbidden");
-        }
-        else {
-            fs.access(filePath, fs.constants.R_OK, (accessErr) => {
-                if (!accessErr) {
-                    const mimeType = MimeTypes.getType(filePath);
-                    res.writeHead(200, { "Content-Type": mimeType });
-                    const stream = fs.createReadStream(filePath);
-                    stream.on('error', this.#errorHandler.bind(this, res, 500, "Internal Server Error during static file service"));
-                    stream.pipe(res);
-                }
-                else {
-                    this.#errorHandler(res, 404, "File Not Found");
-                }
-            });
-        }
+        fs.access(filePath, fs.constants.R_OK, (accessErr) => {
+            if (!accessErr) {
+                const mimeType = MimeTypes.getType(filePath);
+                res.writeHead(200, { "Content-Type": mimeType });
+                const stream = fs.createReadStream(filePath);
+                stream.on('error', (err) => {
+                    console.error('CoreRoute - Static file stream error:', err);
+                    if (!res.headersSent) {
+                        this.#errorHandler(res, 500, "Internal Server Error");
+                    }
+                    else {
+                        res.destroy();
+                    }
+                });
+                stream.pipe(res);
+            }
+            else {
+                this.#errorHandler(res, 404, "File Not Found");
+            }
+        });
     }
     /**
      * Centralized error handler for sending error responses to the client.<br>
