@@ -18,7 +18,7 @@ jobs:
       - name: Setup Node.js pour ESLint, Build et npm publish
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: 'lts/*'
           registry-url: 'https://registry.npmjs.org/'
 
       - name: Mettre à jour npm pour le support OIDC
