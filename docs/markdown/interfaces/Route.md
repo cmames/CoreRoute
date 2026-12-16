@@ -6,39 +6,20 @@
 
 # Interface: Route
 
-Defined in: [core-route.ts:54](https://github.com/cmames/CoreRoute/blob/a48a546e615076935aa47f572b1d73a2199b7d8e/src/core-route.ts#L54)
+Defined in: [core-route.ts:59](https://github.com/cmames/CoreRoute/blob/fdd280898199af3f477cbbc3eebb8ab313d9c096/src/core-route.ts#L59)
 
 Interface defining the structure of a route.
-Each route associates a URL pattern with a handler function.
+Each route associates a URL pattern with a composed handler function.
 
 ## Properties
 
-### handler()
+### handler
 
-> **handler**: (`req`, `res`) => `void`
+> **handler**: [`CoreRouteRequestHandler`](../type-aliases/CoreRouteRequestHandler.md)
 
-Defined in: [core-route.ts:79](https://github.com/cmames/CoreRoute/blob/a48a546e615076935aa47f572b1d73a2199b7d8e/src/core-route.ts#L79)
+Defined in: [core-route.ts:81](https://github.com/cmames/CoreRoute/blob/fdd280898199af3f477cbbc3eebb8ab313d9c096/src/core-route.ts#L81)
 
-The handler function to be executed when the route is matched.
-It receives the request and response objects as arguments.
-
-#### Parameters
-
-##### req
-
-`IncomingMessage`
-
-The incoming HTTP request object.
-
-##### res
-
-`CoreRouteResponse`
-
-The HTTP server response object.
-
-#### Returns
-
-`void`
+The composed handler function executed when the route is matched.
 
 ***
 
@@ -46,13 +27,12 @@ The HTTP server response object.
 
 > **paramNames**: `string`[]
 
-Defined in: [core-route.ts:72](https://github.com/cmames/CoreRoute/blob/a48a546e615076935aa47f572b1d73a2199b7d8e/src/core-route.ts#L72)
+Defined in: [core-route.ts:77](https://github.com/cmames/CoreRoute/blob/fdd280898199af3f477cbbc3eebb8ab313d9c096/src/core-route.ts#L77)
 
 **`Internal`**
 
 An array of parameter names extracted from the `routePattern`.
 Example: ['userId'] for the pattern '/api/users/:userId'.
- // Mark as internal as it's not meant for direct external use.
 
 ***
 
@@ -60,13 +40,12 @@ Example: ['userId'] for the pattern '/api/users/:userId'.
 
 > **regex**: `RegExp`
 
-Defined in: [core-route.ts:66](https://github.com/cmames/CoreRoute/blob/a48a546e615076935aa47f572b1d73a2199b7d8e/src/core-route.ts#L66)
+Defined in: [core-route.ts:71](https://github.com/cmames/CoreRoute/blob/fdd280898199af3f477cbbc3eebb8ab313d9c096/src/core-route.ts#L71)
 
 **`Internal`**
 
 The regular expression generated from the `routePattern`.
 Used internally for efficient URL matching.
- // Mark as internal as it's not meant for direct external use.
 
 ***
 
@@ -74,7 +53,7 @@ Used internally for efficient URL matching.
 
 > **routePattern**: `string`
 
-Defined in: [core-route.ts:60](https://github.com/cmames/CoreRoute/blob/a48a546e615076935aa47f572b1d73a2199b7d8e/src/core-route.ts#L60)
+Defined in: [core-route.ts:65](https://github.com/cmames/CoreRoute/blob/fdd280898199af3f477cbbc3eebb8ab313d9c096/src/core-route.ts#L65)
 
 The URL pattern to match for this route.
 Can include parameters in the format `:paramName`.

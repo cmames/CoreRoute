@@ -6,22 +6,22 @@
 
 # Class: MimeTypes
 
-Defined in: [mime-type.ts:25](https://github.com/cmames/CoreRoute/blob/a48a546e615076935aa47f572b1d73a2199b7d8e/src/mime-type.ts#L25)
+Defined in: [mime-type.ts:25](https://github.com/cmames/CoreRoute/blob/fdd280898199af3f477cbbc3eebb8ab313d9c096/src/mime-type.ts#L25)
 
 ## Constructors
 
-### new MimeTypes()
+### Constructor
 
-> **new MimeTypes**(): [`MimeTypes`](MimeTypes.md)
+> **new MimeTypes**(): `MimeTypes`
 
-Defined in: [mime-type.ts:109](https://github.com/cmames/CoreRoute/blob/a48a546e615076935aa47f572b1d73a2199b7d8e/src/mime-type.ts#L109)
+Defined in: [mime-type.ts:109](https://github.com/cmames/CoreRoute/blob/fdd280898199af3f477cbbc3eebb8ab313d9c096/src/mime-type.ts#L109)
 
 Constructor for the MimeTypes class.<br>
 Initializes a custom MIME types list.<br>
 
 #### Returns
 
-[`MimeTypes`](MimeTypes.md)
+`MimeTypes`
 
 ## Methods
 
@@ -29,7 +29,7 @@ Initializes a custom MIME types list.<br>
 
 > **addType**(`extension`, `mimeType`): `void`
 
-Defined in: [mime-type.ts:186](https://github.com/cmames/CoreRoute/blob/a48a546e615076935aa47f572b1d73a2199b7d8e/src/mime-type.ts#L186)
+Defined in: [mime-type.ts:186](https://github.com/cmames/CoreRoute/blob/fdd280898199af3f477cbbc3eebb8ab313d9c096/src/mime-type.ts#L186)
 
 Adds or updates a MIME type for a specific file extension.
 This change is global and affects all uses of MimeTypes.getType().
@@ -58,7 +58,7 @@ The MIME type string (e.g., 'application/x-custom').
 
 > **getMimeList**(): [`MimeTypeMap`](../type-aliases/MimeTypeMap.md)
 
-Defined in: [mime-type.ts:162](https://github.com/cmames/CoreRoute/blob/a48a546e615076935aa47f572b1d73a2199b7d8e/src/mime-type.ts#L162)
+Defined in: [mime-type.ts:162](https://github.com/cmames/CoreRoute/blob/fdd280898199af3f477cbbc3eebb8ab313d9c096/src/mime-type.ts#L162)
 
 Get the custom MIME type list.
 
@@ -74,7 +74,7 @@ A dictionary (object) where keys are file extensions ...
 
 > **getMimeType**(`file`): `string`
 
-Defined in: [mime-type.ts:175](https://github.com/cmames/CoreRoute/blob/a48a546e615076935aa47f572b1d73a2199b7d8e/src/mime-type.ts#L175)
+Defined in: [mime-type.ts:175](https://github.com/cmames/CoreRoute/blob/fdd280898199af3f477cbbc3eebb8ab313d9c096/src/mime-type.ts#L175)
 
 Determines the MIME type of a file based on its extension.<br>
 Uses a custom list of MIME types based on predefined list of common MIME types. If the extension is not recognized,<br>
@@ -102,7 +102,7 @@ The MIME type string for the file.
 
 > `static` **getType**(`file`): `string`
 
-Defined in: [mime-type.ts:123](https://github.com/cmames/CoreRoute/blob/a48a546e615076935aa47f572b1d73a2199b7d8e/src/mime-type.ts#L123)
+Defined in: [mime-type.ts:123](https://github.com/cmames/CoreRoute/blob/fdd280898199af3f477cbbc3eebb8ab313d9c096/src/mime-type.ts#L123)
 
 Determines the MIME type of a file based on its extension.<br>
 Uses a predefined list of common MIME types. If the extension is not recognized,<br>
@@ -132,9 +132,9 @@ The MIME type string for the file.
 
 ### getTypeFromBuffer()
 
-> `static` **getTypeFromBuffer**(`buffer`): `null` \| `string`
+> `static` **getTypeFromBuffer**(`buffer`): `string` \| `null`
 
-Defined in: [mime-type.ts:135](https://github.com/cmames/CoreRoute/blob/a48a546e615076935aa47f572b1d73a2199b7d8e/src/mime-type.ts#L135)
+Defined in: [mime-type.ts:135](https://github.com/cmames/CoreRoute/blob/fdd280898199af3f477cbbc3eebb8ab313d9c096/src/mime-type.ts#L135)
 
 Determines the MIME type of a file based on its extension.<br>
 Uses a predefined list of common MIME types.<br>
@@ -150,7 +150,7 @@ The buffer containing first bytes as magic number.
 
 #### Returns
 
-`null` \| `string`
+`string` \| `null`
 
 The MIME type string for the buffer.
 
@@ -158,9 +158,9 @@ The MIME type string for the buffer.
 
 ### getTypeFromExtension()
 
-> `static` **getTypeFromExtension**(`extension`): `null` \| `string`
+> `static` **getTypeFromExtension**(`extension`): `string` \| `null`
 
-Defined in: [mime-type.ts:153](https://github.com/cmames/CoreRoute/blob/a48a546e615076935aa47f572b1d73a2199b7d8e/src/mime-type.ts#L153)
+Defined in: [mime-type.ts:153](https://github.com/cmames/CoreRoute/blob/fdd280898199af3f477cbbc3eebb8ab313d9c096/src/mime-type.ts#L153)
 
 Determines the MIME type based on a file extension.
 
@@ -174,6 +174,6 @@ The file extension (without the leading dot).
 
 #### Returns
 
-`null` \| `string`
+`string` \| `null`
 
 The MIME type string, or `null` if the extension is not found.
