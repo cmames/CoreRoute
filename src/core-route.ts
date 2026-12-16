@@ -20,35 +20,40 @@ import { CoreRouteResponse } from './core-route-response.js';
  * @description Augmentation of the built-in 'http' module to add custom properties.
  *
  * This module augmentation extends the `http.IncomingMessage` interface
- * to include the `params` property, which is used to store route parameters
- * extracted during request dispatching in CoreRoute.
+ * to include the `params` property (for dynamic route parameters) and the optional
+ * `payload` property (for attaching decoded authentication or middleware data).
  */
 declare module 'http' {
     /**
      * Interface augmentation for `http.IncomingMessage`.
      *
-     * Adds the `params` property to the `IncomingMessage` interface
-     * to store route parameters.
-     *
+     * Adds `params` and `payload` properties to the `IncomingMessage` interface.
      * @interface IncomingMessage
      * @extends http.IncomingMessage
-     */
+     **/
     interface IncomingMessage {
-      /**
-       *  `params` property added to `IncomingMessage` by CoreRoute.
-       *  It's an object to store route parameters extracted from the URL path
-       *  during dynamic routing.
-       *
-       *  @property params
-       *  @type {Record<string, string>}
-       */
-      params: Record<string, string>;
+        /**
+         * Object storing route parameters extracted from the URL path during dynamic routing.
+         *
+         * @property params
+         * @type {Record<string, string>}
+         */
+        params: Record<string, string>;
+
+        /**
+         * Optional object used by guards or middlewares to attach request-scoped data
+         * (such as a decoded JWT payload or authenticated user details) for downstream handlers.
+         *
+         * @property [payload]
+         * @type {Record<string, unknown>}
+         */
+        payload?: Record<string, unknown>;
     }
-  }
+}
   
 /**
  * Interface defining the structure of a route.
- * Each route associates a URL pattern with a handler function.
+ * Each route associates a URL pattern with a composed handler function.
  * @interface
  */
 export interface Route {
@@ -61,34 +66,37 @@ export interface Route {
     /**
      * The regular expression generated from the `routePattern`.
      * Used internally for efficient URL matching.
-     * @internal // Mark as internal as it's not meant for direct external use.
+     * @internal
      */
     regex: RegExp;
     /**
      * An array of parameter names extracted from the `routePattern`.
      * Example: ['userId'] for the pattern '/api/users/:userId'.
-     * @internal // Mark as internal as it's not meant for direct external use.
+     * @internal
      */
     paramNames: string[];
     /**
-     * The handler function to be executed when the route is matched.
-     * It receives the request and response objects as arguments.
-     * @param req - The incoming HTTP request object.
-     * @param res - The HTTP server response object.
+     * The composed handler function executed when the route is matched.
      */
-    handler: (req: http.IncomingMessage, res: CoreRouteResponse) => void;
+    handler: CoreRouteRequestHandler;
 }
 
 /**
- * Type definition for route handler functions in CoreRoute.
- * A CoreRouteRequestHandler function is responsible for processing incoming HTTP requests
- * for a specific route and sending back a response.
+ * Type definition for route handler and guard functions in CoreRoute.
+ * A CoreRouteRequestHandler processes incoming HTTP requests either as a guard/middleware
+ * or as the final route controller sending back a response.
  *
- * @param {http.IncomingMessage} req - The incoming HTTP request object.
- * @param {CoreRouteResponse} res - The CoreRoute response object.
- * @returns {void} - Route handlers should not return any value; they should manage the response directly using the 'res' object.
+ * @param {http.IncomingMessage} req The incoming HTTP request object.
+ * @param {CoreRouteResponse} res The CoreRoute response object.
+ * @returns {void | boolean | Promise<void | boolean>} Returns `false` to stop the handler chain
+ *          (for example, when a guard rejects a request), `true` or `void` to continue execution
+ *          to the next handler, or a Promise resolving to these values.
  */
-export type  CoreRouteRequestHandler = (req: http.IncomingMessage, res: CoreRouteResponse) =>  void | Promise<void>;
+export type CoreRouteRequestHandler = (
+    req: http.IncomingMessage,
+    res: CoreRouteResponse
+) => void | boolean | Promise<void | boolean>;
+
 
 /**
  * @author Mames Christophe
@@ -146,7 +154,7 @@ export class CoreRoute {
         return { ...this.#corsOptions }; // Return a copy to prevent external modification
     }
 
-/**
+    /**
      * Sets a new CORS header configuration.
      * <br>
      * This method allows developers to override the default CORS policy for the entire application,
@@ -175,127 +183,146 @@ export class CoreRoute {
     }
     
     /**
-     * Defines a callback function for handling GET requests to a specific route.<br>
+     * Defines one or more sequential handler functions for handling GET requests to a specific route.<br>
+     * Handlers are executed in order. If a guard handler ends the response or returns `false`,
+     * subsequent handlers are skipped.<br>
      *<br>
      * @param {string} routePattern The path for the GET request (e.g., '/api/users').
-     * @param {CoreRouteRequestHandler} callback The function to handle the GET request.
-     *                           This function receives `req` and `res` objects as arguments.
+     * @param {...CoreRouteRequestHandler} callbacks One or more functions to handle the GET request
+     *                                               (e.g., authentication guards followed by the final controller).
      * @example
+     * // Simple route with a single controller
      * coreroute.get('/api/users', (req, res) => {
      *   res.status(200).json({ message: 'User data' });
      * });
+     *
+     * @example
+     * // Protected route using a guard middleware and req.payload
+     * const verifyToken: CoreRouteRequestHandler = (req, res) => {
+     *   const authHeader = req.headers.authorization;
+     *   if (!authHeader) {
+     *     res.status(401).json({ error: 'Unauthorized' });
+     *     return false;
+     *   }
+     *   req.payload = { userId: 42, role: 'admin' };
+     *   return true;
+     * };
+     *
+     * coreroute.get('/api/profile', verifyToken, (req, res) => {
+     *   res.status(200).json({ profile: req.payload });
+     * });
      */
-    get(routePattern: string, callback : CoreRouteRequestHandler) {
+    get(routePattern: string, ...callbacks: CoreRouteRequestHandler[]) {
         const { regex, paramNames } = this.#pathToRegex(routePattern);
         this.#gets.push({
             routePattern: routePattern,
             regex: regex,
             paramNames: paramNames,
-            handler: callback
+            handler: this.#composeHandlers(callbacks)
         });
     }
+
     /**
-     * Defines a CoreRouteRequestHandler function for handling PUT requests to a specific route.<br>
+     * Defines one or more sequential handler functions for handling PUT requests to a specific route.<br>
+     * Supports multiple sequential guards and controllers; see {@link CoreRoute.get} for multi-handler usage examples.<br>
      *<br>
      * @param {string} routePattern The path for the PUT request.
-     * @param {CoreRouteRequestHandler} callback The function to handle the PUT request.
-     *                           This function receives `req` and `res` objects as arguments.
+     * @param {...CoreRouteRequestHandler} callbacks One or more functions to handle the PUT request.
      * @example
      * coreroute.put('/api/items/:id', (req, res) => {
      *   res.status(200).json({ message: `Item ${req.params.id} updated` });
      * });
      */
-    put(routePattern: string, callback : CoreRouteRequestHandler) {
+    put(routePattern: string, ...callback : CoreRouteRequestHandler[]) {
         const { regex, paramNames } = this.#pathToRegex(routePattern);
         this.#puts.push({
             routePattern: routePattern,
             regex: regex,
             paramNames: paramNames,
-            handler: callback
+            handler: this.#composeHandlers(callback)
         });
     } 
 
     /**
-     * Defines a CoreRouteRequestHandler function for handling POST requests to a specific route.<br>
+     * Defines one or more sequential handler functions for handling POST requests to a specific route.<br>
+     * Supports multiple sequential guards and controllers; see {@link CoreRoute.get} for multi-handler usage examples.<br>
      *<br>
      * @param {string} routePattern The path for the POST request.
-     * @param {CoreRouteRequestHandler} callback The function to handle the POST request.
-     *                           This function receives `req` and `res` objects as arguments
+     * @param {...CoreRouteRequestHandler} callbacks One or more functions to handle the POST request.
      * @example
      * coreroute.post('/api/items', (req, res) => {
      *   // Handle create item logic
      * });
      */
-    post(routePattern: string, callback : CoreRouteRequestHandler) {
+    post(routePattern: string, ...callback : CoreRouteRequestHandler[]) {
         const { regex, paramNames } = this.#pathToRegex(routePattern);
         this.#posts.push({
             routePattern: routePattern,
             regex: regex,
             paramNames: paramNames,
-            handler: callback
+            handler: this.#composeHandlers(callback)
         });
     } 
 
     /**
-     * Defines a CoreRouteRequestHandler function for handling DELETE requests to a specific route.<br>
+     * Defines one or more sequential handler functions for handling DELETE requests to a specific route.<br>
+     * Supports multiple sequential guards and controllers; see {@link CoreRoute.get} for multi-handler usage examples.<br>
      *<br>
      * @param {string} routePattern The path for the DELETE request.
-     * @param {CoreRouteRequestHandler} callback The function to handle the DELETE request.
-     *                           This function receives `req` and `res` objects as arguments.
+     * @param {...CoreRouteRequestHandler} callbacks One or more functions to handle the DELETE request.
      * @example
      * coreroute.delete('/api/items/:id', (req, res) => {
      *   // Handle delete item logic
      * });
      */
-    delete(routePattern: string, callback : CoreRouteRequestHandler) {
+    delete(routePattern: string, ...callback : CoreRouteRequestHandler[]) {
         const { regex, paramNames } = this.#pathToRegex(routePattern);
         this.#deletes.push({
             routePattern: routePattern,
             regex: regex,
             paramNames: paramNames,
-            handler: callback
+            handler: this.#composeHandlers(callback)
         });
     } 
 
     /**
-     * Defines a CoreRouteRequestHandler function for handling PATCH requests to a specific route.<br>
+     * Defines one or more sequential handler functions for handling PATCH requests to a specific route.<br>
+     * Supports multiple sequential guards and controllers; see {@link CoreRoute.get} for multi-handler usage examples.<br>
      *<br>
      * @param {string} routePattern The path for the PATCH request.
-     * @param {CoreRouteRequestHandler} callback The function to handle the PATCH request.
-     *                           This function receives `req` and `res` objects as arguments.
+     * @param {...CoreRouteRequestHandler} callbacks One or more functions to handle the PATCH request.
      * @example
      * coreroute.patch('/api/items/:id', (req, res) => {
      *   // Handle partial update item logic
      * });
      */
-    patch(routePattern: string, callback : CoreRouteRequestHandler) {
+    patch(routePattern: string, ...callback : CoreRouteRequestHandler[]) {
         const { regex, paramNames } = this.#pathToRegex(routePattern);
         this.#patchs.push({
             routePattern: routePattern,
             regex: regex,
             paramNames: paramNames,
-            handler: callback
+            handler: this.#composeHandlers(callback)
         });
     } 
 
     /**
-     * Defines a CoreRouteRequestHandler function for handling requests for ALL HTTP methods to a specific route.<br>
-     * This is useful for implementing route handlers that should respond to any type of HTTP request.<br>
+     * Defines one or more sequential handler functions for handling requests for ALL HTTP methods to a specific route.<br>
+     * Supports multiple sequential guards and controllers; see {@link CoreRoute.get} for multi-handler usage examples.<br>
      *<br>
      * @param {string} routePattern The path for the ALL methods request.
-     * @param {CoreRouteRequestHandler} callback The function to handle all types of requests to this route.
-     *                           This function receives `req` and `res` objects as arguments.
-    * @example
+     * @param {...CoreRouteRequestHandler} callbacks One or more functions to handle all types of requests to this route.
+     * @example
      * coreroute.all('/api/items', (req, res) => {
      *   // Handle request for any HTTP method to /api/items
      * });
      */
-    all(routePattern: string, callback : CoreRouteRequestHandler) {
-        this.get(routePattern, callback);
-        this.put(routePattern, callback);
-        this.post(routePattern, callback);
-        this.delete(routePattern, callback);
-        this.patch(routePattern, callback);
+    all(routePattern: string, ...callback : CoreRouteRequestHandler[]) {
+        this.get(routePattern, ...callback);
+        this.put(routePattern, ...callback);
+        this.post(routePattern, ...callback);
+        this.delete(routePattern, ...callback);
+        this.patch(routePattern, ...callback);
     }
 
     /**
@@ -406,18 +433,14 @@ export class CoreRoute {
         this.#serverInstance?.close();
     }
 
-
     /**
      * Type predicate to check if the result is a Promise-like object (Thenable).
      *
      * @private
-     * @param result - The value to check.
-     * @returns {result is Promise<void>} - Returns true if the object has a .then property and can be treated as a Promise.
+     * @param {unknown} result The value to check.
+     * @returns {result is Promise<unknown>} Returns true if the object has a .then method and can be treated as a Promise.
      */
-    #isPromise(result: void | Promise<void>): result is Promise<void> {
-        // La vérification de 'then' in result garantit que 'then' existe,
-        // et le "as any" n'est plus nécessaire ici si l'on se fie à 'in'
-        // et à la vérification que l'objet n'est pas null.
+    #isPromise(result: unknown): result is Promise<unknown> {
         return typeof result === 'object' && result !== null && 'then' in result;
     }
 
@@ -599,4 +622,29 @@ export class CoreRoute {
         const regex = new RegExp(`^/${regexString}$`);
         return { regex, paramNames };
     }
+
+    /**
+     * Composes multiple request handlers into a single sequential pipeline.
+     * @private
+     * @param {CoreRouteRequestHandler[]} handlers - Sequence of guards and final controller.
+     * @returns {CoreRouteRequestHandler} A single composed handler function.
+     */
+    #composeHandlers(handlers: CoreRouteRequestHandler[]): CoreRouteRequestHandler {
+        if (handlers.length === 0) {
+            throw new Error('CoreRoute: At least one handler is required for a route.');
+        }
+        if (handlers.length === 1) {
+            return handlers[0]; // Fast path: zero overhead for standard single-handler routes
+        }
+
+        return async (req: http.IncomingMessage, res: CoreRouteResponse) => {
+            for (const handler of handlers) {
+                const shouldContinue = await handler(req, res);
+                if (res.writableEnded || shouldContinue === false) {
+                    return;
+                }
+            }
+        };
+    }
+
 }

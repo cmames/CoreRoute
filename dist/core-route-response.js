@@ -15,6 +15,13 @@ export class CoreRouteResponse {
     get headersSent() {
         return this.#res.headersSent;
     }
+    /**
+     * Indicates whether the response stream has been ended.
+     * @returns {boolean} True if the response has ended, otherwise false.
+     */
+    get writableEnded() {
+        return this.#res.writableEnded;
+    }
     constructor(res) {
         this.#res = res;
     }

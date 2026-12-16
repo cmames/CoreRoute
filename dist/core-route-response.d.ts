@@ -12,6 +12,11 @@ export declare class CoreRouteResponse {
      * @returns {boolean} True if headers have been sent, otherwise false.
      */
     get headersSent(): boolean;
+    /**
+     * Indicates whether the response stream has been ended.
+     * @returns {boolean} True if the response has ended, otherwise false.
+     */
+    get writableEnded(): boolean;
     constructor(res: http.ServerResponse);
     /**
      * Sets the HTTP status code for the response.

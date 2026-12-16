@@ -6,9 +6,9 @@
 
 # Type Alias: MimeTypeMap
 
-> **MimeTypeMap**: `object`
+> **MimeTypeMap** = `object`
 
-Defined in: [mime-type.ts:23](https://github.com/cmames/CoreRoute/blob/a48a546e615076935aa47f572b1d73a2199b7d8e/src/mime-type.ts#L23)
+Defined in: [mime-type.ts:23](https://github.com/cmames/CoreRoute/blob/fdd280898199af3f477cbbc3eebb8ab313d9c096/src/mime-type.ts#L23)
 
 Type alias for a MIME type map.
 

@@ -6,33 +6,33 @@
 
 # Class: CoreRoute
 
-Defined in: [core-route.ts:104](https://github.com/cmames/CoreRoute/blob/a48a546e615076935aa47f572b1d73a2199b7d8e/src/core-route.ts#L104)
+Defined in: [core-route.ts:112](https://github.com/cmames/CoreRoute/blob/fdd280898199af3f477cbbc3eebb8ab313d9c096/src/core-route.ts#L112)
 
 ## Constructors
 
-### new CoreRoute()
+### Constructor
 
-> **new CoreRoute**(): [`CoreRoute`](CoreRoute.md)
+> **new CoreRoute**(): `CoreRoute`
 
-Defined in: [core-route.ts:124](https://github.com/cmames/CoreRoute/blob/a48a546e615076935aa47f572b1d73a2199b7d8e/src/core-route.ts#L124)
+Defined in: [core-route.ts:132](https://github.com/cmames/CoreRoute/blob/fdd280898199af3f477cbbc3eebb8ab313d9c096/src/core-route.ts#L132)
 
 Constructor for the CoreRoute class.<br>
 Initializes route storage and server settings.<br>
 
 #### Returns
 
-[`CoreRoute`](CoreRoute.md)
+`CoreRoute`
 
 ## Methods
 
 ### all()
 
-> **all**(`routePattern`, `callback`): `void`
+> **all**(`routePattern`, ...`callback`): `void`
 
-Defined in: [core-route.ts:293](https://github.com/cmames/CoreRoute/blob/a48a546e615076935aa47f572b1d73a2199b7d8e/src/core-route.ts#L293)
+Defined in: [core-route.ts:320](https://github.com/cmames/CoreRoute/blob/fdd280898199af3f477cbbc3eebb8ab313d9c096/src/core-route.ts#L320)
 
-Defines a CoreRouteRequestHandler function for handling requests for ALL HTTP methods to a specific route.<br>
-This is useful for implementing route handlers that should respond to any type of HTTP request.<br>
+Defines one or more sequential handler functions for handling requests for ALL HTTP methods to a specific route.<br>
+Supports multiple sequential guards and controllers; see [CoreRoute.get](#get) for multi-handler usage examples.<br>
 <br>
 
 #### Parameters
@@ -45,10 +45,7 @@ The path for the ALL methods request.
 
 ##### callback
 
-[`CoreRouteRequestHandler`](../type-aliases/CoreRouteRequestHandler.md)
-
-The function to handle all types of requests to this route.
-                          This function receives `req` and `res` objects as arguments.
+...[`CoreRouteRequestHandler`](../type-aliases/CoreRouteRequestHandler.md)[]
 
 #### Returns
 
@@ -68,7 +65,7 @@ coreroute.all('/api/items', (req, res) => {
 
 > **close**(): `void`
 
-Defined in: [core-route.ts:405](https://github.com/cmames/CoreRoute/blob/a48a546e615076935aa47f572b1d73a2199b7d8e/src/core-route.ts#L405)
+Defined in: [core-route.ts:432](https://github.com/cmames/CoreRoute/blob/fdd280898199af3f477cbbc3eebb8ab313d9c096/src/core-route.ts#L432)
 
 Closes the server instance gracefully.
 This method stops the server from accepting new connections and
@@ -89,11 +86,12 @@ coreRoute.close(); // Stop the server
 
 ### delete()
 
-> **delete**(`routePattern`, `callback`): `void`
+> **delete**(`routePattern`, ...`callback`): `void`
 
-Defined in: [core-route.ts:250](https://github.com/cmames/CoreRoute/blob/a48a546e615076935aa47f572b1d73a2199b7d8e/src/core-route.ts#L250)
+Defined in: [core-route.ts:278](https://github.com/cmames/CoreRoute/blob/fdd280898199af3f477cbbc3eebb8ab313d9c096/src/core-route.ts#L278)
 
-Defines a CoreRouteRequestHandler function for handling DELETE requests to a specific route.<br>
+Defines one or more sequential handler functions for handling DELETE requests to a specific route.<br>
+Supports multiple sequential guards and controllers; see [CoreRoute.get](#get) for multi-handler usage examples.<br>
 <br>
 
 #### Parameters
@@ -106,10 +104,7 @@ The path for the DELETE request.
 
 ##### callback
 
-[`CoreRouteRequestHandler`](../type-aliases/CoreRouteRequestHandler.md)
-
-The function to handle the DELETE request.
-                          This function receives `req` and `res` objects as arguments.
+...[`CoreRouteRequestHandler`](../type-aliases/CoreRouteRequestHandler.md)[]
 
 #### Returns
 
@@ -127,11 +122,13 @@ coreroute.delete('/api/items/:id', (req, res) => {
 
 ### get()
 
-> **get**(`routePattern`, `callback`): `void`
+> **get**(`routePattern`, ...`callbacks`): `void`
 
-Defined in: [core-route.ts:188](https://github.com/cmames/CoreRoute/blob/a48a546e615076935aa47f572b1d73a2199b7d8e/src/core-route.ts#L188)
+Defined in: [core-route.ts:215](https://github.com/cmames/CoreRoute/blob/fdd280898199af3f477cbbc3eebb8ab313d9c096/src/core-route.ts#L215)
 
-Defines a callback function for handling GET requests to a specific route.<br>
+Defines one or more sequential handler functions for handling GET requests to a specific route.<br>
+Handlers are executed in order. If a guard handler ends the response or returns `false`,
+subsequent handlers are skipped.<br>
 <br>
 
 #### Parameters
@@ -142,22 +139,40 @@ Defines a callback function for handling GET requests to a specific route.<br>
 
 The path for the GET request (e.g., '/api/users').
 
-##### callback
+##### callbacks
 
-[`CoreRouteRequestHandler`](../type-aliases/CoreRouteRequestHandler.md)
+...[`CoreRouteRequestHandler`](../type-aliases/CoreRouteRequestHandler.md)[]
 
-The function to handle the GET request.
-                          This function receives `req` and `res` objects as arguments.
+One or more functions to handle the GET request
+                                              (e.g., authentication guards followed by the final controller).
 
 #### Returns
 
 `void`
 
-#### Example
+#### Examples
 
 ```ts
+// Simple route with a single controller
 coreroute.get('/api/users', (req, res) => {
   res.status(200).json({ message: 'User data' });
+});
+```
+
+```ts
+// Protected route using a guard middleware and req.payload
+const verifyToken: CoreRouteRequestHandler = (req, res) => {
+  const authHeader = req.headers.authorization;
+  if (!authHeader) {
+    res.status(401).json({ error: 'Unauthorized' });
+    return false;
+  }
+  req.payload = { userId: 42, role: 'admin' };
+  return true;
+};
+
+coreroute.get('/api/profile', verifyToken, (req, res) => {
+  res.status(200).json({ profile: req.payload });
 });
 ```
 
@@ -167,7 +182,7 @@ coreroute.get('/api/users', (req, res) => {
 
 > **getCors**(): `object`
 
-Defined in: [core-route.ts:145](https://github.com/cmames/CoreRoute/blob/a48a546e615076935aa47f572b1d73a2199b7d8e/src/core-route.ts#L145)
+Defined in: [core-route.ts:153](https://github.com/cmames/CoreRoute/blob/fdd280898199af3f477cbbc3eebb8ab313d9c096/src/core-route.ts#L153)
 
 Retrieves the current CORS headers configuration.
 <br>
@@ -183,16 +198,16 @@ An object containing the configured CORS headers.
 
 ### getServerInstance()
 
-> **getServerInstance**(): `null` \| `Server`\<*typeof* `IncomingMessage`, *typeof* `ServerResponse`\> \| `Server`\<*typeof* `IncomingMessage`, *typeof* `ServerResponse`\>
+> **getServerInstance**(): `Server`\<*typeof* `IncomingMessage`, *typeof* `ServerResponse`\> \| `Server`\<*typeof* `IncomingMessage`, *typeof* `ServerResponse`\> \| `null`
 
-Defined in: [core-route.ts:390](https://github.com/cmames/CoreRoute/blob/a48a546e615076935aa47f572b1d73a2199b7d8e/src/core-route.ts#L390)
+Defined in: [core-route.ts:417](https://github.com/cmames/CoreRoute/blob/fdd280898199af3f477cbbc3eebb8ab313d9c096/src/core-route.ts#L417)
 
 Retrieves the underlying HTTP or HTTPS server instance.
 This is useful for adding advanced features like WebSockets.
 
 #### Returns
 
-`null` \| `Server`\<*typeof* `IncomingMessage`, *typeof* `ServerResponse`\> \| `Server`\<*typeof* `IncomingMessage`, *typeof* `ServerResponse`\>
+`Server`\<*typeof* `IncomingMessage`, *typeof* `ServerResponse`\> \| `Server`\<*typeof* `IncomingMessage`, *typeof* `ServerResponse`\> \| `null`
 
 The server instance, or null if the server has not been started.
 
@@ -200,9 +215,9 @@ The server instance, or null if the server has not been started.
 
 ### listen()
 
-> **listen**(`port`, `optionsOrCallback`?, `callback`?): `void`
+> **listen**(`port`, `optionsOrCallback?`, `callback?`): `void`
 
-Defined in: [core-route.ts:353](https://github.com/cmames/CoreRoute/blob/a48a546e615076935aa47f572b1d73a2199b7d8e/src/core-route.ts#L353)
+Defined in: [core-route.ts:380](https://github.com/cmames/CoreRoute/blob/fdd280898199af3f477cbbc3eebb8ab313d9c096/src/core-route.ts#L380)
 
 Starts the server on the specified port, optionally with HTTPS.<br>
 This method can start either an HTTP server or an HTTPS server based on the arguments provided.<br>
@@ -222,12 +237,12 @@ The port number on which the server should listen.
 
 ##### optionsOrCallback?
 
+`ServerOptions`\<*typeof* `IncomingMessage`, *typeof* `ServerResponse`\> \| (() => `void`)
+
 Either HTTPS server options or a callback function.
                                                    If it's an object, it's treated as HTTPS options.
                                                    If it's a function, it's treated as the callback for HTTP server start.
                                                    If omitted, no callback is executed after server starts.
-
-`ServerOptions`\<*typeof* `IncomingMessage`, *typeof* `ServerResponse`\> | () => `void`
 
 ##### callback?
 
@@ -266,11 +281,12 @@ router.listen(8443, httpsOptionsNoCallback);
 
 ### patch()
 
-> **patch**(`routePattern`, `callback`): `void`
+> **patch**(`routePattern`, ...`callback`): `void`
 
-Defined in: [core-route.ts:271](https://github.com/cmames/CoreRoute/blob/a48a546e615076935aa47f572b1d73a2199b7d8e/src/core-route.ts#L271)
+Defined in: [core-route.ts:299](https://github.com/cmames/CoreRoute/blob/fdd280898199af3f477cbbc3eebb8ab313d9c096/src/core-route.ts#L299)
 
-Defines a CoreRouteRequestHandler function for handling PATCH requests to a specific route.<br>
+Defines one or more sequential handler functions for handling PATCH requests to a specific route.<br>
+Supports multiple sequential guards and controllers; see [CoreRoute.get](#get) for multi-handler usage examples.<br>
 <br>
 
 #### Parameters
@@ -283,10 +299,7 @@ The path for the PATCH request.
 
 ##### callback
 
-[`CoreRouteRequestHandler`](../type-aliases/CoreRouteRequestHandler.md)
-
-The function to handle the PATCH request.
-                          This function receives `req` and `res` objects as arguments.
+...[`CoreRouteRequestHandler`](../type-aliases/CoreRouteRequestHandler.md)[]
 
 #### Returns
 
@@ -304,11 +317,12 @@ coreroute.patch('/api/items/:id', (req, res) => {
 
 ### post()
 
-> **post**(`routePattern`, `callback`): `void`
+> **post**(`routePattern`, ...`callback`): `void`
 
-Defined in: [core-route.ts:229](https://github.com/cmames/CoreRoute/blob/a48a546e615076935aa47f572b1d73a2199b7d8e/src/core-route.ts#L229)
+Defined in: [core-route.ts:257](https://github.com/cmames/CoreRoute/blob/fdd280898199af3f477cbbc3eebb8ab313d9c096/src/core-route.ts#L257)
 
-Defines a CoreRouteRequestHandler function for handling POST requests to a specific route.<br>
+Defines one or more sequential handler functions for handling POST requests to a specific route.<br>
+Supports multiple sequential guards and controllers; see [CoreRoute.get](#get) for multi-handler usage examples.<br>
 <br>
 
 #### Parameters
@@ -321,10 +335,7 @@ The path for the POST request.
 
 ##### callback
 
-[`CoreRouteRequestHandler`](../type-aliases/CoreRouteRequestHandler.md)
-
-The function to handle the POST request.
-                          This function receives `req` and `res` objects as arguments
+...[`CoreRouteRequestHandler`](../type-aliases/CoreRouteRequestHandler.md)[]
 
 #### Returns
 
@@ -342,11 +353,12 @@ coreroute.post('/api/items', (req, res) => {
 
 ### put()
 
-> **put**(`routePattern`, `callback`): `void`
+> **put**(`routePattern`, ...`callback`): `void`
 
-Defined in: [core-route.ts:208](https://github.com/cmames/CoreRoute/blob/a48a546e615076935aa47f572b1d73a2199b7d8e/src/core-route.ts#L208)
+Defined in: [core-route.ts:236](https://github.com/cmames/CoreRoute/blob/fdd280898199af3f477cbbc3eebb8ab313d9c096/src/core-route.ts#L236)
 
-Defines a CoreRouteRequestHandler function for handling PUT requests to a specific route.<br>
+Defines one or more sequential handler functions for handling PUT requests to a specific route.<br>
+Supports multiple sequential guards and controllers; see [CoreRoute.get](#get) for multi-handler usage examples.<br>
 <br>
 
 #### Parameters
@@ -359,10 +371,7 @@ The path for the PUT request.
 
 ##### callback
 
-[`CoreRouteRequestHandler`](../type-aliases/CoreRouteRequestHandler.md)
-
-The function to handle the PUT request.
-                          This function receives `req` and `res` objects as arguments.
+...[`CoreRouteRequestHandler`](../type-aliases/CoreRouteRequestHandler.md)[]
 
 #### Returns
 
@@ -382,7 +391,7 @@ coreroute.put('/api/items/:id', (req, res) => {
 
 > **serveStaticFiles**(`folder`): `void`
 
-Defined in: [core-route.ts:310](https://github.com/cmames/CoreRoute/blob/a48a546e615076935aa47f572b1d73a2199b7d8e/src/core-route.ts#L310)
+Defined in: [core-route.ts:337](https://github.com/cmames/CoreRoute/blob/fdd280898199af3f477cbbc3eebb8ab313d9c096/src/core-route.ts#L337)
 
 Enables serving static files from a specified folder.<br>
 When enabled, if a requested path does not match any defined API routes,<br>
@@ -413,7 +422,7 @@ coreroute.serveStaticFiles('./public'); // Serve static files from the 'public' 
 
 > **setCors**(`options`): `void`
 
-Defined in: [core-route.ts:173](https://github.com/cmames/CoreRoute/blob/a48a546e615076935aa47f572b1d73a2199b7d8e/src/core-route.ts#L173)
+Defined in: [core-route.ts:181](https://github.com/cmames/CoreRoute/blob/fdd280898199af3f477cbbc3eebb8ab313d9c096/src/core-route.ts#L181)
 
 Sets a new CORS header configuration.
 <br>
@@ -423,6 +432,8 @@ providing fine-grained control over cross-origin requests.
 #### Parameters
 
 ##### options
+
+\{\[`key`: `string`\]: `string` \| `string`[]; \}
 
 An object containing key-value pairs of CORS headers.
 
