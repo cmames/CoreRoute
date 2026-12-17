@@ -6,7 +6,7 @@
 
 # Interface: Route
 
-Defined in: [core-route.ts:76](https://github.com/cmames/CoreRoute/blob/071c57521b2114148f8da9a81c4ab051e7c32332/src/core-route.ts#L76)
+Defined in: [core-route.ts:76](https://github.com/cmames/CoreRoute/blob/abc9e74b43f10377dae625653747f7154d360853/src/core-route.ts#L76)
 
 Interface defining the structure of a route.
 Each route associates a URL pattern with a composed handler function.
@@ -17,7 +17,7 @@ Each route associates a URL pattern with a composed handler function.
 
 > **handler**: [`CoreRouteRequestHandler`](../type-aliases/CoreRouteRequestHandler.md)
 
-Defined in: [core-route.ts:98](https://github.com/cmames/CoreRoute/blob/071c57521b2114148f8da9a81c4ab051e7c32332/src/core-route.ts#L98)
+Defined in: [core-route.ts:98](https://github.com/cmames/CoreRoute/blob/abc9e74b43f10377dae625653747f7154d360853/src/core-route.ts#L98)
 
 The composed handler function executed when the route is matched.
 
@@ -27,7 +27,7 @@ The composed handler function executed when the route is matched.
 
 > **paramNames**: `string`[]
 
-Defined in: [core-route.ts:94](https://github.com/cmames/CoreRoute/blob/071c57521b2114148f8da9a81c4ab051e7c32332/src/core-route.ts#L94)
+Defined in: [core-route.ts:94](https://github.com/cmames/CoreRoute/blob/abc9e74b43f10377dae625653747f7154d360853/src/core-route.ts#L94)
 
 **`Internal`**
 
@@ -40,7 +40,7 @@ Example: ['userId'] for the pattern '/api/users/:userId'.
 
 > **regex**: `RegExp`
 
-Defined in: [core-route.ts:88](https://github.com/cmames/CoreRoute/blob/071c57521b2114148f8da9a81c4ab051e7c32332/src/core-route.ts#L88)
+Defined in: [core-route.ts:88](https://github.com/cmames/CoreRoute/blob/abc9e74b43f10377dae625653747f7154d360853/src/core-route.ts#L88)
 
 **`Internal`**
 
@@ -53,7 +53,7 @@ Used internally for efficient URL matching.
 
 > **routePattern**: `string`
 
-Defined in: [core-route.ts:82](https://github.com/cmames/CoreRoute/blob/071c57521b2114148f8da9a81c4ab051e7c32332/src/core-route.ts#L82)
+Defined in: [core-route.ts:82](https://github.com/cmames/CoreRoute/blob/abc9e74b43f10377dae625653747f7154d360853/src/core-route.ts#L82)
 
 The URL pattern to match for this route.
 Can include parameters in the format `:paramName`.

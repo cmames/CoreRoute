@@ -323,7 +323,6 @@ export declare class CoreRoute {
      *                                 This is used only when the second argument is HTTPS options.
      * @returns {void}
      * @example
-     * ```typescript
      * // Start HTTP server with a callback
      * router.listen(3000, () => {
      *   console.log('HTTP server listening on port 3000');
@@ -341,7 +340,6 @@ export declare class CoreRoute {
      * // Start HTTPS server with options but without a callback
      * const httpsOptionsNoCallback = { ... };
      * router.listen(8443, httpsOptionsNoCallback);
-     * ```
      */
     listen(port: number, optionsOrCallback?: https.ServerOptions | (() => void), callback?: () => void): void;
     /**
@@ -357,9 +355,7 @@ export declare class CoreRoute {
      * for example during testing or when the application needs to exit.
      *
      * @example
-     * ```typescript
      * coreRoute.close(); // Stop the server
-     * ```
      */
     close(): void;
     /**
