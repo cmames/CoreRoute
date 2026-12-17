@@ -115,6 +115,21 @@ export type CoreRouteRequestHandler = (
 ) => void | boolean | Promise<void | boolean>;
 
 /**
+ * Type definition for global error handler functions in CoreRoute.
+ * Invoked when a synchronous or asynchronous exception occurs inside a route handler or guard.
+ *
+ * @param {unknown} error The thrown or rejected error value.
+ * @param {http.IncomingMessage} req The incoming HTTP request object.
+ * @param {CoreRouteResponse} res The CoreRoute response object.
+ * @returns {void | Promise<void>}
+ */
+export type CoreRouteErrorHandler = (
+    error: unknown,
+    req: http.IncomingMessage,
+    res: CoreRouteResponse
+) => void | Promise<void>;
+
+/**
  * Options for configuring the {@link CoreRoute.parseJson} middleware guard.
  * @interface
  */
@@ -151,7 +166,8 @@ export class CoreRoute {
         'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, PATCH, OPTIONS',
         'Access-Control-Allow-Headers': 'Content-Type, Authorization'
     };
-
+    #errorCallback: CoreRouteErrorHandler | null = null;
+    #notFoundCallback: CoreRouteRequestHandler | null = null;
 
     /**
      * Constructor for the CoreRoute class.<br>
@@ -462,6 +478,41 @@ export class CoreRoute {
     }
 
     /**
+     * Registers a custom global error handler for uncaught synchronous and asynchronous exceptions
+     * raised within route handlers or guards.
+     *
+     * @public
+     * @param {CoreRouteErrorHandler} handler The error handler function receiving `(error, req, res)`.
+     * @returns {this} The CoreRoute instance for method chaining.
+     * @example
+     * router.onError((err, req, res) => {
+     *   console.error(err);
+     *   res.status(500).json({ error: 'Something went wrong' });
+     * });
+     */
+    onError(handler: CoreRouteErrorHandler): this {
+        this.#errorCallback = handler;
+        return this;
+    }
+
+    /**
+     * Registers a custom global handler invoked when no route matches the incoming request
+     * and no static file is found.
+     *
+     * @public
+     * @param {CoreRouteRequestHandler} handler The 404 handler function receiving `(req, res)`.
+     * @returns {this} The CoreRoute instance for method chaining.
+     * @example
+     * router.onNotFound((req, res) => {
+     *   res.status(404).json({ error: `Route ${req.url} not found` });
+     * });
+     */
+    onNotFound(handler: CoreRouteRequestHandler): this {
+        this.#notFoundCallback = handler;
+        return this;
+    }
+
+    /**
      * Creates a sequential guard handler that reads and parses a JSON request body into `req.body`.
      * Verifies the `Content-Type` header includes `application/json`, enforces a configurable size limit,
      * and responds with `413 Payload Too Large` or `400 Bad Request` on invalid input.
@@ -601,17 +652,11 @@ export class CoreRoute {
                         const result = route.handler(req, coreRes);
                         if (this.#isPromise(result)) {
                             result.catch((error: unknown) => {
-                                console.error('CoreRoute - Async handler error:', error);
-                                if (!res.headersSent) {
-                                    this.#errorHandler(res, 500, "Internal Server Error");
-                                }
+                                this.#handleException(error, req, res, coreRes);
                             });
                         }
                     } catch (error) {
-                        console.error('CoreRoute - Sync handler error:', error);
-                        if (!res.headersSent) {
-                            this.#errorHandler(res, 500, "Internal Server Error");
-                        }
+                        this.#handleException(error, req, res, coreRes);
                     }
                     return;
                 }
@@ -621,7 +666,7 @@ export class CoreRoute {
         if (this.#isStaticServingEnabled) {
             this.#staticHandler(req, res);
         } else {
-            this.#errorHandler(res, 404, "Route Not Found");
+            this.#handleNotFound(req, res);
         }
     }
 
@@ -684,7 +729,7 @@ export class CoreRoute {
                     if (!indexAccessErr) {
                         this.#serveFile(indexPath, req, res);
                     } else {
-                        this.#errorHandler(res, 404, "File Not Found");
+                        this.#handleNotFound(req, res);
                     }
                 });
             } else {
@@ -718,7 +763,7 @@ export class CoreRoute {
                 });
                 stream.pipe(res);
             } else {
-                this.#errorHandler(res, 404, "File Not Found");
+                this.#handleNotFound(req, res);
             }
         });
     }
@@ -786,5 +831,75 @@ export class CoreRoute {
             }
         };
     }
+
+    /**
+     * Invokes the custom error handler if registered, otherwise falls back to the default plain-text error response.
+     *
+     * @private
+     * @param {unknown} error The caught error.
+     * @param {http.IncomingMessage} req The incoming HTTP request object.
+     * @param {http.ServerResponse} res The raw HTTP server response object.
+     * @param {CoreRouteResponse} coreRes The wrapped CoreRoute response object.
+     */
+    #handleException(error: unknown, req: http.IncomingMessage, res: http.ServerResponse, coreRes: CoreRouteResponse): void {
+        if (res.headersSent) {
+            return;
+        }
+
+        if (!this.#errorCallback) {
+            console.error('CoreRoute - Handler error:', error);
+            this.#errorHandler(res, 500, "Internal Server Error");
+            return;
+        }
+
+        try {
+            const result = this.#errorCallback(error, req, coreRes);
+            if (this.#isPromise(result)) {
+                result.catch((hookError: unknown) => {
+                    console.error('CoreRoute - Unhandled error in onError hook:', hookError);
+                    if (!res.headersSent) {
+                        this.#errorHandler(res, 500, "Internal Server Error");
+                    }
+                });
+            }
+        } catch (hookError) {
+            console.error('CoreRoute - Unhandled error in onError hook:', hookError);
+            if (!res.headersSent) {
+                this.#errorHandler(res, 500, "Internal Server Error");
+            }
+        }
+    }
+
+    /**
+     * Invokes the custom 404 handler if registered, otherwise falls back to the default plain-text 404 response.
+     *
+     * @private
+     * @param {http.IncomingMessage} req The incoming HTTP request object.
+     * @param {http.ServerResponse} res The raw HTTP server response object.
+     */
+    #handleNotFound(req: http.IncomingMessage, res: http.ServerResponse): void {
+        if (res.headersSent) {
+            return;
+        }
+
+        if (!this.#notFoundCallback) {
+            this.#errorHandler(res, 404, "Route Not Found");
+            return;
+        }
+
+        const coreRes = new CoreRouteResponse(res);
+        this.#applyCorsHeaders(res);
+        try {
+            const result = this.#notFoundCallback(req, coreRes);
+            if (this.#isPromise(result)) {
+                result.catch((error: unknown) => {
+                    this.#handleException(error, req, res, coreRes);
+                });
+            }
+        } catch (error) {
+            this.#handleException(error, req, res, coreRes);
+        }
+    }
+
 
 }
