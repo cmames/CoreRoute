@@ -11,9 +11,11 @@
 
 ## Interfaces
 
+- [JsonBodyOptions](interfaces/JsonBodyOptions.md)
 - [Route](interfaces/Route.md)
 
 ## Type Aliases
 
+- [CoreRouteErrorHandler](type-aliases/CoreRouteErrorHandler.md)
 - [CoreRouteRequestHandler](type-aliases/CoreRouteRequestHandler.md)
 - [MimeTypeMap](type-aliases/MimeTypeMap.md)

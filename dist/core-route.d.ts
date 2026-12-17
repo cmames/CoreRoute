@@ -41,6 +41,13 @@ declare module 'http' {
          */
         query: Record<string, string | string[]>;
         /**
+         * Optional parsed request body populated by body-parsing guards such as `CoreRoute.parseJson()`.
+         *
+         * @property [body]
+         * @type {unknown}
+         */
+        body?: unknown;
+        /**
          * Optional object used by guards or middlewares to attach request-scoped data
          * (such as a decoded JWT payload or authenticated user details) for downstream handlers.
          *
@@ -91,6 +98,27 @@ export interface Route {
  *          to the next handler, or a Promise resolving to these values.
  */
 export type CoreRouteRequestHandler = (req: http.IncomingMessage, res: CoreRouteResponse) => void | boolean | Promise<void | boolean>;
+/**
+ * Type definition for global error handler functions in CoreRoute.
+ * Invoked when a synchronous or asynchronous exception occurs inside a route handler or guard.
+ *
+ * @param {unknown} error The thrown or rejected error value.
+ * @param {http.IncomingMessage} req The incoming HTTP request object.
+ * @param {CoreRouteResponse} res The CoreRoute response object.
+ * @returns {void | Promise<void>}
+ */
+export type CoreRouteErrorHandler = (error: unknown, req: http.IncomingMessage, res: CoreRouteResponse) => void | Promise<void>;
+/**
+ * Options for configuring the {@link CoreRoute.parseJson} middleware guard.
+ * @interface
+ */
+export interface JsonBodyOptions {
+    /**
+     * Maximum allowed request body size in bytes.
+     * Defaults to 1,048,576 bytes (1 MiB).
+     */
+    maxBytes?: number;
+}
 /**
  * @author Mames Christophe
  * @license GPL-3.0-or-later
@@ -305,4 +333,44 @@ export declare class CoreRoute {
      * ```
      */
     close(): void;
+    /**
+     * Registers a custom global error handler for uncaught synchronous and asynchronous exceptions
+     * raised within route handlers or guards.
+     *
+     * @public
+     * @param {CoreRouteErrorHandler} handler The error handler function receiving `(error, req, res)`.
+     * @returns {this} The CoreRoute instance for method chaining.
+     * @example
+     * router.onError((err, req, res) => {
+     *   console.error(err);
+     *   res.status(500).json({ error: 'Something went wrong' });
+     * });
+     */
+    onError(handler: CoreRouteErrorHandler): this;
+    /**
+     * Registers a custom global handler invoked when no route matches the incoming request
+     * and no static file is found.
+     *
+     * @public
+     * @param {CoreRouteRequestHandler} handler The 404 handler function receiving `(req, res)`.
+     * @returns {this} The CoreRoute instance for method chaining.
+     * @example
+     * router.onNotFound((req, res) => {
+     *   res.status(404).json({ error: `Route ${req.url} not found` });
+     * });
+     */
+    onNotFound(handler: CoreRouteRequestHandler): this;
+    /**
+     * Creates a sequential guard handler that reads and parses a JSON request body into `req.body`.
+     * Verifies the `Content-Type` header includes `application/json`, enforces a configurable size limit,
+     * and responds with `413 Payload Too Large` or `400 Bad Request` on invalid input.
+     *
+     * @param {JsonBodyOptions} [options] Configuration options for JSON parsing.
+     * @returns {CoreRouteRequestHandler} A guard handler suitable for route definitions.
+     * @example
+     * router.post('/api/users', CoreRoute.parseJson({ maxBytes: 512 * 1024 }), (req, res) => {
+     *   res.status(201).json({ received: req.body });
+     * });
+     */
+    static parseJson(options?: JsonBodyOptions): CoreRouteRequestHandler;
 }

@@ -708,13 +708,11 @@ export class CoreRoute {
         const resolvedRoot = path.resolve(this.#staticFolder);
         const resolvedPath = path.resolve(resolvedRoot, `.${pathname}`);
 
-        // Enforce strict containment inside the static root folder
         if (resolvedPath !== resolvedRoot && !resolvedPath.startsWith(resolvedRoot + path.sep)) {
             this.#errorHandler(res, 403, "Forbidden");
             return;
         }
 
-        // Block any path segment starting with a dot (e.g. .env, .htaccess, .git/config)
         const relativePath = path.relative(resolvedRoot, resolvedPath);
         const hasHiddenSegment = relativePath.split(path.sep).some(segment => segment.startsWith('.'));
         if (hasHiddenSegment) {
@@ -723,50 +721,84 @@ export class CoreRoute {
         }
 
         fs.stat(resolvedPath, (statErr, stats) => {
-            if (!statErr && stats.isDirectory()) {
+            if (statErr) {
+                this.#handleNotFound(req, res);
+                return;
+            }
+
+            if (stats.isDirectory()) {
                 const indexPath = path.join(resolvedPath, 'index.html');
-                fs.access(indexPath, fs.constants.R_OK, (indexAccessErr) => {
-                    if (!indexAccessErr) {
-                        this.#serveFile(indexPath, req, res);
+                fs.stat(indexPath, (indexStatErr, indexStats) => {
+                    if (!indexStatErr && indexStats.isFile()) {
+                        this.#serveFile(indexPath, indexStats, req, res);
                     } else {
                         this.#handleNotFound(req, res);
                     }
                 });
             } else {
-                this.#serveFile(resolvedPath, req, res);
+                this.#serveFile(resolvedPath, stats, req, res);
             }
         });
     }
 
     /**
-     * Streams a validated static file to the HTTP response.<br>
-     * If the file is found, it is streamed to the response. If not found, a 404 error is sent.<br>
+     * Streams a validated static file to the HTTP response with conditional cache headers.<br>
+     * Computes a weak `ETag` and `Last-Modified` header from file metadata and responds with
+     * `304 Not Modified` without opening a read stream when the client cache is still valid.<br>
      *<br>
      * @private
      * @param {string} filePath The validated absolute path to the file.
+     * @param {fs.Stats} stats File statistics retrieved via `fs.stat`.
      * @param {http.IncomingMessage} req The incoming HTTP request object.
      * @param {http.ServerResponse} res The HTTP server response object.
      */
-    #serveFile(filePath: string, req: http.IncomingMessage, res: http.ServerResponse) {
+    #serveFile(filePath: string, stats: fs.Stats, req: http.IncomingMessage, res: http.ServerResponse) {
         fs.access(filePath, fs.constants.R_OK, (accessErr) => {
-            if (!accessErr) {
-                const mimeType = MimeTypes.getType(filePath);
-                res.writeHead(200, { "Content-Type": mimeType });
-                const stream = fs.createReadStream(filePath);
-                stream.on('error', (err) => {
-                    console.error('CoreRoute - Static file stream error:', err);
-                    if (!res.headersSent) {
-                        this.#errorHandler(res, 500, "Internal Server Error");
-                    } else {
-                        res.destroy();
-                    }
-                });
-                stream.pipe(res);
-            } else {
+            if (accessErr) {
                 this.#handleNotFound(req, res);
+                return;
             }
+
+            const etag = `W/"${stats.size.toString(16)}-${Math.floor(stats.mtimeMs).toString(16)}"`;
+            const lastModified = stats.mtime.toUTCString();
+
+            const ifNoneMatch = req.headers['if-none-match'];
+            const ifModifiedSince = req.headers['if-modified-since'];
+
+            // Check ETag first (RFC 9110 takes precedence over If-Modified-Since)
+            const etagMatches = ifNoneMatch !== undefined && ifNoneMatch.split(',').map(v => v.trim()).includes(etag);
+            const notModifiedSince = ifNoneMatch === undefined
+                && ifModifiedSince !== undefined
+                && Date.parse(ifModifiedSince) >= Math.floor(stats.mtimeMs / 1000) * 1000;
+
+            if (etagMatches || notModifiedSince) {
+                res.writeHead(304, {
+                    'ETag': etag,
+                    'Last-Modified': lastModified
+                });
+                res.end();
+                return;
+            }
+
+            const mimeType = MimeTypes.getType(filePath);
+            res.writeHead(200, {
+                'Content-Type': mimeType,
+                'ETag': etag,
+                'Last-Modified': lastModified
+            });
+            const stream = fs.createReadStream(filePath);
+            stream.on('error', (err) => {
+                console.error('CoreRoute - Static file stream error:', err);
+                if (!res.headersSent) {
+                    this.#errorHandler(res, 500, "Internal Server Error");
+                } else {
+                    res.destroy();
+                }
+            });
+            stream.pipe(res);
         });
     }
+
 
     /**
      * Centralized error handler for sending error responses to the client.<br>

@@ -37,6 +37,8 @@ export class CoreRoute {
         'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, PATCH, OPTIONS',
         'Access-Control-Allow-Headers': 'Content-Type, Authorization'
     };
+    #errorCallback = null;
+    #notFoundCallback = null;
     /**
      * Constructor for the CoreRoute class.<br>
      * Initializes route storage and server settings.<br>
@@ -329,6 +331,94 @@ export class CoreRoute {
         this.#serverInstance?.close();
     }
     /**
+     * Registers a custom global error handler for uncaught synchronous and asynchronous exceptions
+     * raised within route handlers or guards.
+     *
+     * @public
+     * @param {CoreRouteErrorHandler} handler The error handler function receiving `(error, req, res)`.
+     * @returns {this} The CoreRoute instance for method chaining.
+     * @example
+     * router.onError((err, req, res) => {
+     *   console.error(err);
+     *   res.status(500).json({ error: 'Something went wrong' });
+     * });
+     */
+    onError(handler) {
+        this.#errorCallback = handler;
+        return this;
+    }
+    /**
+     * Registers a custom global handler invoked when no route matches the incoming request
+     * and no static file is found.
+     *
+     * @public
+     * @param {CoreRouteRequestHandler} handler The 404 handler function receiving `(req, res)`.
+     * @returns {this} The CoreRoute instance for method chaining.
+     * @example
+     * router.onNotFound((req, res) => {
+     *   res.status(404).json({ error: `Route ${req.url} not found` });
+     * });
+     */
+    onNotFound(handler) {
+        this.#notFoundCallback = handler;
+        return this;
+    }
+    /**
+     * Creates a sequential guard handler that reads and parses a JSON request body into `req.body`.
+     * Verifies the `Content-Type` header includes `application/json`, enforces a configurable size limit,
+     * and responds with `413 Payload Too Large` or `400 Bad Request` on invalid input.
+     *
+     * @param {JsonBodyOptions} [options] Configuration options for JSON parsing.
+     * @returns {CoreRouteRequestHandler} A guard handler suitable for route definitions.
+     * @example
+     * router.post('/api/users', CoreRoute.parseJson({ maxBytes: 512 * 1024 }), (req, res) => {
+     *   res.status(201).json({ received: req.body });
+     * });
+     */
+    static parseJson(options = {}) {
+        const maxBytes = options.maxBytes ?? 1_048_576;
+        return async (req, res) => {
+            const contentType = req.headers['content-type'] ?? '';
+            if (!contentType.toLowerCase().includes('application/json')) {
+                res.status(415).json({ error: 'Unsupported Media Type: expected application/json' });
+                return false;
+            }
+            const chunks = [];
+            let totalBytes = 0;
+            try {
+                for await (const chunk of req) {
+                    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+                    totalBytes += buffer.length;
+                    if (totalBytes > maxBytes) {
+                        req.destroy();
+                        res.status(413).json({ error: 'Payload Too Large' });
+                        return false;
+                    }
+                    chunks.push(buffer);
+                }
+            }
+            catch {
+                if (!res.headersSent) {
+                    res.status(400).json({ error: 'Bad Request: failed to read request body' });
+                }
+                return false;
+            }
+            if (totalBytes === 0) {
+                req.body = undefined;
+                return true;
+            }
+            try {
+                const rawBody = Buffer.concat(chunks).toString('utf8');
+                req.body = JSON.parse(rawBody);
+                return true;
+            }
+            catch {
+                res.status(400).json({ error: 'Bad Request: invalid JSON payload' });
+                return false;
+            }
+        };
+    }
+    /**
      * Type predicate to check if the result is a Promise-like object (Thenable).
      *
      * @private
@@ -414,18 +504,12 @@ export class CoreRoute {
                         const result = route.handler(req, coreRes);
                         if (this.#isPromise(result)) {
                             result.catch((error) => {
-                                console.error('CoreRoute - Async handler error:', error);
-                                if (!res.headersSent) {
-                                    this.#errorHandler(res, 500, "Internal Server Error");
-                                }
+                                this.#handleException(error, req, res, coreRes);
                             });
                         }
                     }
                     catch (error) {
-                        console.error('CoreRoute - Sync handler error:', error);
-                        if (!res.headersSent) {
-                            this.#errorHandler(res, 500, "Internal Server Error");
-                        }
+                        this.#handleException(error, req, res, coreRes);
                     }
                     return;
                 }
@@ -435,7 +519,7 @@ export class CoreRoute {
             this.#staticHandler(req, res);
         }
         else {
-            this.#errorHandler(res, 404, "Route Not Found");
+            this.#handleNotFound(req, res);
         }
     }
     /**
@@ -493,7 +577,7 @@ export class CoreRoute {
                         this.#serveFile(indexPath, req, res);
                     }
                     else {
-                        this.#errorHandler(res, 404, "File Not Found");
+                        this.#handleNotFound(req, res);
                     }
                 });
             }
@@ -529,7 +613,7 @@ export class CoreRoute {
                 stream.pipe(res);
             }
             else {
-                this.#errorHandler(res, 404, "File Not Found");
+                this.#handleNotFound(req, res);
             }
         });
     }
@@ -591,5 +675,70 @@ export class CoreRoute {
                 }
             }
         };
+    }
+    /**
+     * Invokes the custom error handler if registered, otherwise falls back to the default plain-text error response.
+     *
+     * @private
+     * @param {unknown} error The caught error.
+     * @param {http.IncomingMessage} req The incoming HTTP request object.
+     * @param {http.ServerResponse} res The raw HTTP server response object.
+     * @param {CoreRouteResponse} coreRes The wrapped CoreRoute response object.
+     */
+    #handleException(error, req, res, coreRes) {
+        if (res.headersSent) {
+            return;
+        }
+        if (!this.#errorCallback) {
+            console.error('CoreRoute - Handler error:', error);
+            this.#errorHandler(res, 500, "Internal Server Error");
+            return;
+        }
+        try {
+            const result = this.#errorCallback(error, req, coreRes);
+            if (this.#isPromise(result)) {
+                result.catch((hookError) => {
+                    console.error('CoreRoute - Unhandled error in onError hook:', hookError);
+                    if (!res.headersSent) {
+                        this.#errorHandler(res, 500, "Internal Server Error");
+                    }
+                });
+            }
+        }
+        catch (hookError) {
+            console.error('CoreRoute - Unhandled error in onError hook:', hookError);
+            if (!res.headersSent) {
+                this.#errorHandler(res, 500, "Internal Server Error");
+            }
+        }
+    }
+    /**
+     * Invokes the custom 404 handler if registered, otherwise falls back to the default plain-text 404 response.
+     *
+     * @private
+     * @param {http.IncomingMessage} req The incoming HTTP request object.
+     * @param {http.ServerResponse} res The raw HTTP server response object.
+     */
+    #handleNotFound(req, res) {
+        if (res.headersSent) {
+            return;
+        }
+        if (!this.#notFoundCallback) {
+            this.#errorHandler(res, 404, "Route Not Found");
+            return;
+        }
+        const coreRes = new CoreRouteResponse(res);
+        this.#applyCorsHeaders(res);
+        try {
+            const result = this.#notFoundCallback(req, coreRes);
+            if (this.#isPromise(result)) {
+                result.catch((error) => {
+                    this.#handleException(error, req, res, coreRes);
+                });
+            }
+        }
+        catch (error) {
+            this.#handleException(error, req, res, coreRes);
+        }
     }
 }
