@@ -28,10 +28,12 @@ jobs:
         run: npm install
 
       - name: Run ESLint Check
+        id: eslint-check
         run: npm run lint
         continue-on-error: true
 
       - name: Run Jest Tests
+        id: jest-tests
         run: npm run test
         continue-on-error: true
 
