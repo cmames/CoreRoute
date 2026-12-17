@@ -20,6 +20,7 @@ export { MimeTypes } from './mime-type.js';
 // types ans interfaces re-exports
 
 export { Route } from './core-route.js';
+export type { RouteGroup } from './core-route.js';
 export type { CoreRouteRequestHandler } from './core-route.js';
 export type { CoreRouteErrorHandler } from './core-route.js';
 export type { JsonBodyOptions } from './core-route.js';

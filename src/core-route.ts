@@ -99,6 +99,21 @@ export interface Route {
 }
 
 /**
+ * Interface representing a prefixed route group with shared sequential guards.
+ * Exposed as the callback argument of {@link CoreRoute.group}.
+ * @interface
+ */
+export interface RouteGroup {
+    get(routePattern: string, ...callbacks: CoreRouteRequestHandler[]): void;
+    put(routePattern: string, ...callbacks: CoreRouteRequestHandler[]): void;
+    post(routePattern: string, ...callbacks: CoreRouteRequestHandler[]): void;
+    delete(routePattern: string, ...callbacks: CoreRouteRequestHandler[]): void;
+    patch(routePattern: string, ...callbacks: CoreRouteRequestHandler[]): void;
+    all(routePattern: string, ...callbacks: CoreRouteRequestHandler[]): void;
+    group(prefix: string, ...guardsAndSetup: [...CoreRouteRequestHandler[], (group: RouteGroup) => void]): void;
+}
+
+/**
  * Type definition for route handler and guard functions in CoreRoute.
  * A CoreRouteRequestHandler processes incoming HTTP requests either as a guard/middleware
  * or as the final route controller sending back a response.
@@ -370,6 +385,63 @@ export class CoreRoute {
     }
 
     /**
+     * Registers a group of routes sharing a common URL prefix and optional sequential guards.
+     * Groups can be nested; prefixes and guards are automatically inherited in order.
+     *
+     * @public
+     * @param {string} prefix The base URL prefix applied to all routes in the group.
+     * @param {...Array<CoreRouteRequestHandler | ((group: RouteGroup) => void)>} guardsAndSetup
+     *        Optional shared guard handlers followed by the setup callback receiving the group proxy.
+     * @example
+     * router.group('/api/admin', verifyToken, isAdmin, (admin) => {
+     *   admin.get('/users', listUsers);         // GET /api/admin/users
+     *   admin.delete('/users/:id', deleteUser); // DELETE /api/admin/users/:id
+     * });
+     */
+    group(
+        prefix: string,
+        ...guardsAndSetup: [...CoreRouteRequestHandler[], (group: RouteGroup) => void]
+    ): void {
+        if (guardsAndSetup.length === 0) {
+            throw new Error('CoreRoute: group() requires a setup callback function.');
+        }
+
+        const setup = guardsAndSetup[guardsAndSetup.length - 1] as (group: RouteGroup) => void;
+        if (typeof setup !== 'function') {
+            throw new Error('CoreRoute: The last argument of group() must be a setup callback function.');
+        }
+
+        const sharedGuards = guardsAndSetup.slice(0, -1) as CoreRouteRequestHandler[];
+
+        const groupProxy: RouteGroup = {
+            get: (routePattern, ...callbacks) =>
+                this.get(this.#joinPaths(prefix, routePattern), ...sharedGuards, ...callbacks),
+            put: (routePattern, ...callbacks) =>
+                this.put(this.#joinPaths(prefix, routePattern), ...sharedGuards, ...callbacks),
+            post: (routePattern, ...callbacks) =>
+                this.post(this.#joinPaths(prefix, routePattern), ...sharedGuards, ...callbacks),
+            delete: (routePattern, ...callbacks) =>
+                this.delete(this.#joinPaths(prefix, routePattern), ...sharedGuards, ...callbacks),
+            patch: (routePattern, ...callbacks) =>
+                this.patch(this.#joinPaths(prefix, routePattern), ...sharedGuards, ...callbacks),
+            all: (routePattern, ...callbacks) =>
+                this.all(this.#joinPaths(prefix, routePattern), ...sharedGuards, ...callbacks),
+            group: (subPrefix, ...subGuardsAndSetup) => {
+                const subSetup = subGuardsAndSetup[subGuardsAndSetup.length - 1] as (group: RouteGroup) => void;
+                const subGuards = subGuardsAndSetup.slice(0, -1) as CoreRouteRequestHandler[];
+                this.group(
+                    this.#joinPaths(prefix, subPrefix),
+                    ...sharedGuards,
+                    ...subGuards,
+                    subSetup
+                );
+            }
+        };
+
+        setup(groupProxy);
+    }
+
+    /**
      * Enables serving static files from a specified folder.<br>
      * When enabled, if a requested path does not match any defined API routes,<br>
      * the server will attempt to serve a file from the static folder.<br>
@@ -573,6 +645,30 @@ export class CoreRoute {
         };
     }
 
+    /**
+     * Normalizes and joins a route prefix with a sub-route pattern.
+     * Avoids duplicate or trailing slashes while preserving a leading slash.
+     *
+     * @private
+     * @param {string} prefix The group base path prefix.
+     * @param {string} routePattern The relative route pattern inside the group.
+     * @returns {string} The normalized full route path.
+     */
+    #joinPaths(prefix: string, routePattern: string): string {
+        const cleanPrefix = prefix.trim().replace(/^\/+|\/+$/g, '');
+        const cleanRoute = routePattern.trim().replace(/^\/+|\/+$/g, '');
+
+        if (!cleanPrefix && !cleanRoute) {
+            return '/';
+        }
+        if (!cleanPrefix) {
+            return `/${cleanRoute}`;
+        }
+        if (!cleanRoute) {
+            return `/${cleanPrefix}`;
+        }
+        return `/${cleanPrefix}/${cleanRoute}`;
+    }
 
     /**
      * Type predicate to check if the result is a Promise-like object (Thenable).
