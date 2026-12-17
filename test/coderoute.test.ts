@@ -1,49 +1,412 @@
-import { CoreRoute } from '../dist/core-route.js';
-// import supertest from 'supertest'; // Si vous utilisez supertest pour envoyer des requêtes HTTP de test en Node.js
+import { describe, test, expect, beforeAll, afterAll, beforeEach, afterEach, jest } from '@jest/globals';
+import * as http from 'http';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { CoreRoute, CoreRouteRequestHandler, RouteGroup } from '../src/core-route.js';
+
+interface TestResponse {
+    status: number;
+    headers: http.IncomingHttpHeaders;
+    body: string;
+}
+
+/**
+ * Helper HTTP natif sans dépendance externe pour tester le serveur CoreRoute.
+ */
+function request(
+    port: number,
+    options: {
+        method?: string;
+        path?: string;
+        headers?: http.OutgoingHttpHeaders;
+        body?: string;
+    } = {}
+): Promise<TestResponse> {
+    return new Promise((resolve, reject) => {
+        const req = http.request(
+            {
+                hostname: '127.0.0.1',
+                port,
+                method: options.method ?? 'GET',
+                path: options.path ?? '/',
+                headers: options.headers
+            },
+            (res) => {
+                const chunks: Buffer[] = [];
+                res.on('data', (chunk) => chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)));
+                res.on('end', () => {
+                    resolve({
+                        status: res.statusCode ?? 0,
+                        headers: res.headers,
+                        body: Buffer.concat(chunks).toString('utf8')
+                    });
+                });
+            }
+        );
+
+        req.on('error', reject);
+
+        if (options.body !== undefined) {
+            req.write(options.body);
+        }
+        req.end();
+    });
+}
+
+function startServer(router: CoreRoute): Promise<number> {
+    return new Promise((resolve) => {
+        router.listen(0, () => {
+            const server = router.getServerInstance();
+            const address = server?.address();
+            if (address && typeof address === 'object') {
+                resolve(address.port);
+            } else {
+                resolve(0);
+            }
+        });
+    });
+}
 
 describe('CoreRoute', () => {
-    let coreRoute: CoreRoute;
-    // let server; // Pour stocker l'instance du serveur (si  listen retourne qqch pour le contrôler)
-    let serverAddress: string; // Pour stocker l'adresse du serveur
+    let router: CoreRoute;
+    let port: number;
+    let staticDir: string;
+
+    beforeAll(() => {
+        // Création d'un dossier statique temporaire pour les tests
+        staticDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coreroute-test-'));
+        fs.writeFileSync(path.join(staticDir, 'index.html'), '<h1>Home</h1>', 'utf8');
+        fs.writeFileSync(path.join(staticDir, 'hello.txt'), 'Hello Static', 'utf8');
+        fs.writeFileSync(path.join(staticDir, '.env'), 'SECRET=123', 'utf8');
+        fs.mkdirSync(path.join(staticDir, 'sub'));
+        fs.writeFileSync(path.join(staticDir, 'sub', 'page.html'), '<p>Sub</p>', 'utf8');
+    });
+
+    afterAll(() => {
+        fs.rmSync(staticDir, { recursive: true, force: true });
+    });
 
     beforeEach(async () => {
-        coreRoute = new CoreRoute(/* ... potentiellement des configurations ... */);
-        // server = await coreRoute.listen(3000); // Si  listen retourne un objet serveur
-        coreRoute.serveStaticFiles("./test/public");
-        coreRoute.get('/api/users', (req, res) => {
-            res.writeHead(200, {'Content-Type': 'application/json'});
-            res.end(JSON.stringify({ message: 'User data' }));
-        });
-        coreRoute.listen(3000); // Si  listen est asynchrone et démarre le serveur directement
-        serverAddress = 'http://localhost:3000'; // Adresse du serveur pour les requêtes de test
+        router = new CoreRoute();
+        jest.spyOn(console, 'log').mockImplementation(() => undefined);
+        jest.spyOn(console, 'error').mockImplementation(() => undefined);
+        port = await startServer(router);
     });
 
-    afterEach(async () => {
-        coreRoute.close();
+    afterEach((done) => {
+        jest.restoreAllMocks();
+        const server = router.getServerInstance();
+        if (server && server.listening) {
+            server.close(() => done());
+        } else {
+            done();
+        }
     });
 
-    describe(' listen (méthode publique)', () => {
-        it('should start an HTTP server that responds to requests for static files', async () => {
-            // Simuler une requête GET pour un fichier HTML
-            const response = await fetch(`${serverAddress}/index.html`); // Utilisez fetch (ou supertest) pour envoyer la requête HTTP
-            expect(response.status).toBe(200); // Vérifier le statut 200 OK
-            expect(response.headers.get('Content-Type')).toBe('text/html'); // Vérifier le Content-Type
-            // ... potentiellement, vérifier le body de la réponse (si applicable) ...
+    describe('Méthodes HTTP standard', () => {
+        test('GET, POST, PUT, DELETE, PATCH et ALL', async () => {
+            router.get('/item', (_req, res) => res.status(200).send('GET'));
+            router.post('/item', (_req, res) => res.status(201).send('POST'));
+            router.put('/item', (_req, res) => res.status(200).send('PUT'));
+            router.delete('/item', (_req, res) => res.status(200).send('DELETE'));
+            router.patch('/item', (_req, res) => res.status(200).send('PATCH'));
+            router.all('/any', (req, res) => res.status(200).send(`ALL:${req.method}`));
+
+            expect((await request(port, { method: 'GET', path: '/item' })).body).toBe('GET');
+            expect((await request(port, { method: 'POST', path: '/item' })).status).toBe(201);
+            expect((await request(port, { method: 'PUT', path: '/item' })).body).toBe('PUT');
+            expect((await request(port, { method: 'DELETE', path: '/item' })).body).toBe('DELETE');
+            expect((await request(port, { method: 'PATCH', path: '/item' })).body).toBe('PATCH');
+            expect((await request(port, { method: 'GET', path: '/any' })).body).toBe('ALL:GET');
+            expect((await request(port, { method: 'POST', path: '/any' })).body).toBe('ALL:POST');
         });
 
-        it('should return 404 Not Found for non-existent files', async () => {
-            const response = await fetch(`${serverAddress}/non-existent-file.txt`);
-            expect(response.status).toBe(404); // Vérifier le statut 404 Not Found
+        test('lève une erreur si aucun handler n’est fourni', () => {
+            expect(() => router.get('/empty')).toThrow('At least one handler is required');
+        });
+    });
+
+    describe('Paramètres dynamiques et query strings', () => {
+        test('extrait req.params sur les routes dynamiques', async () => {
+            router.get('/users/:userId/posts/:postId', (req, res) => {
+                res.status(200).json(req.params);
+            });
+
+            const res = await request(port, { path: '/users/42/posts/99' });
+            expect(res.status).toBe(200);
+            expect(JSON.parse(res.body)).toEqual({ userId: '42', postId: '99' });
         });
 
-        it('should handle requests to API routes correctly', async () => {
-            const apiResponse = await fetch(`${serverAddress}/api/users`);
-            // const apiResponse = await supertest(server).get('/api/users');
+        test('extrait req.query (clés simples et répétées)', async () => {
+            router.get('/search', (req, res) => {
+                res.status(200).json(req.query);
+            });
 
-            expect(apiResponse.status).toBe(200); // Vérifier le statut de la réponse API
-            expect(apiResponse.headers.get('Content-Type')).toBe('application/json'); // Vérifier Content-Type API
-            // ... Vérifier le body de la réponse API (JSON attendu) ...
+            const res = await request(port, { path: '/search?q=node&tag=ts&tag=esm&tag=zero' });
+            expect(res.status).toBe(200);
+            expect(JSON.parse(res.body)).toEqual({
+                q: 'node',
+                tag: ['ts', 'esm', 'zero']
+            });
+        });
+    });
+
+    describe('Handlers séquentiels et req.payload', () => {
+        test('transmet req.payload au contrôleur final quand les gardes retournent true', async () => {
+            const authGuard: CoreRouteRequestHandler = (req) => {
+                req.payload = { userId: 7, role: 'admin' };
+                return true;
+            };
+
+            router.get('/profile', authGuard, (req, res) => {
+                res.status(200).json({ payload: req.payload });
+            });
+
+            const res = await request(port, { path: '/profile' });
+            expect(res.status).toBe(200);
+            expect(JSON.parse(res.body)).toEqual({ payload: { userId: 7, role: 'admin' } });
         });
 
+        test('interrompt la chaîne si un garde retourne false', async () => {
+            const controller = jest.fn<CoreRouteRequestHandler>((_req, res) => res.status(200).send('OK'));
+            const blockGuard: CoreRouteRequestHandler = (_req, res) => {
+                res.status(401).json({ error: 'Unauthorized' });
+                return false;
+            };
+
+            router.get('/secret', blockGuard, controller);
+
+            const res = await request(port, { path: '/secret' });
+            expect(res.status).toBe(401);
+            expect(controller).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('Regroupement de routes (group)', () => {
+        test('normalise les slashs et hérite les gardes sur les groupes imbriqués', async () => {
+            const g1: CoreRouteRequestHandler = (req) => {
+                req.payload = { trace: ['g1'] };
+                return true;
+            };
+            const g2: CoreRouteRequestHandler = (req) => {
+                const trace = (req.payload?.trace as string[]) ?? [];
+                req.payload = { trace: [...trace, 'g2'] };
+                return true;
+            };
+
+            router.group('/api/admin/', g1, (admin: RouteGroup) => {
+                admin.get('/', (req, res) => res.json(req.payload));
+                admin.group('settings', g2, (settings: RouteGroup) => {
+                    settings.get('/info', (req, res) => res.json(req.payload));
+                });
+            });
+
+            const r1 = await request(port, { path: '/api/admin' });
+            expect(JSON.parse(r1.body)).toEqual({ trace: ['g1'] });
+
+            const r2 = await request(port, { path: '/api/admin/settings/info' });
+            expect(JSON.parse(r2.body)).toEqual({ trace: ['g1', 'g2'] });
+        });
+    });
+
+    describe('CoreRoute.parseJson()', () => {
+        test('parse un JSON valide et le place dans req.body', async () => {
+            router.post('/json', CoreRoute.parseJson(), (req, res) => {
+                res.status(201).json({ received: req.body });
+            });
+
+            const res = await request(port, {
+                method: 'POST',
+                path: '/json',
+                headers: { 'Content-Type': 'application/json; charset=utf-8' },
+                body: JSON.stringify({ name: 'CoreRoute' })
+            });
+            expect(res.status).toBe(201);
+            expect(JSON.parse(res.body)).toEqual({ received: { name: 'CoreRoute' } });
+        });
+
+        test('laisse req.body à undefined si le corps JSON est vide', async () => {
+            router.post('/json-empty', CoreRoute.parseJson(), (req, res) => {
+                res.status(200).json({ hasBody: req.body !== undefined });
+            });
+
+            const res = await request(port, {
+                method: 'POST',
+                path: '/json-empty',
+                headers: { 'Content-Type': 'application/json' }
+            });
+            expect(res.status).toBe(200);
+            expect(JSON.parse(res.body)).toEqual({ hasBody: false });
+        });
+
+        test('retourne 415 si Content-Type n’est pas application/json', async () => {
+            router.post('/json', CoreRoute.parseJson(), (_req, res) => res.status(200).send('OK'));
+
+            const res = await request(port, {
+                method: 'POST',
+                path: '/json',
+                headers: { 'Content-Type': 'text/plain' },
+                body: 'hello'
+            });
+            expect(res.status).toBe(415);
+        });
+
+        test('retourne 400 si le JSON est invalide', async () => {
+            router.post('/json', CoreRoute.parseJson(), (_req, res) => res.status(200).send('OK'));
+
+            const res = await request(port, {
+                method: 'POST',
+                path: '/json',
+                headers: { 'Content-Type': 'application/json' },
+                body: '{invalid-json'
+            });
+            expect(res.status).toBe(400);
+        });
+
+        test('retourne 413 si le payload dépasse maxBytes', async () => {
+            router.post('/json-small', CoreRoute.parseJson({ maxBytes: 10 }), (_req, res) => {
+                res.status(200).send('OK');
+            });
+
+            const res = await request(port, {
+                method: 'POST',
+                path: '/json-small',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ data: 'trop grand pour 10 octets' })
+            });
+            expect(res.status).toBe(413);
+        });
+    });
+
+    describe('CoreRouteResponse', () => {
+        test('supporte redirect(), type(), set(), send() et end()', async () => {
+            router.get('/go', (_req, res) => res.redirect('/dest', 301));
+            router.get('/custom', (_req, res) => {
+                res.status(202).set('X-Test', 'ok').type('html').send('<p>Hi</p>');
+            });
+            router.get('/done', (_req, res) => res.status(204).end());
+
+            const r1 = await request(port, { path: '/go' });
+            expect(r1.status).toBe(301);
+            expect(r1.headers.location).toBe('/dest');
+
+            const r2 = await request(port, { path: '/custom' });
+            expect(r2.status).toBe(202);
+            expect(r2.headers['x-test']).toBe('ok');
+
+            const r3 = await request(port, { path: '/done' });
+            expect(r3.status).toBe(204);
+        });
+    });
+
+    describe('Hooks globaux onError et onNotFound', () => {
+        test('appelle onNotFound pour les routes inexistantes', async () => {
+            router.onNotFound((req, res) => {
+                res.status(404).json({ custom: true, url: req.url });
+            });
+
+            const res = await request(port, { path: '/does-not-exist' });
+            expect(res.status).toBe(404);
+            expect(JSON.parse(res.body)).toEqual({ custom: true, url: '/does-not-exist' });
+        });
+
+        test('appelle onError sur une erreur synchrone ou asynchrone', async () => {
+            router.onError((err, _req, res) => {
+                const msg = err instanceof Error ? err.message : 'unknown';
+                res.status(500).json({ caught: msg });
+            });
+
+            router.get('/sync-err', () => {
+                throw new Error('boom sync');
+            });
+            router.get('/async-err', async () => {
+                throw new Error('boom async');
+            });
+
+            const r1 = await request(port, { path: '/sync-err' });
+            expect(r1.status).toBe(500);
+            expect(JSON.parse(r1.body)).toEqual({ caught: 'boom sync' });
+
+            const r2 = await request(port, { path: '/async-err' });
+            expect(r2.status).toBe(500);
+            expect(JSON.parse(r2.body)).toEqual({ caught: 'boom async' });
+        });
+
+        test('masque le détail interne par défaut si onError n’est pas défini', async () => {
+            router.get('/fail', () => {
+                throw new Error('secret database password');
+            });
+
+            const res = await request(port, { path: '/fail' });
+            expect(res.status).toBe(500);
+            expect(res.body).toBe('Internal Server Error');
+        });
+    });
+
+    describe('CORS', () => {
+        test('répond 204 sur OPTIONS et permet getCors/setCors', async () => {
+            router.setCors({
+                'Access-Control-Allow-Origin': 'https://example.com',
+                'Access-Control-Allow-Methods': 'GET'
+            });
+            expect(router.getCors()['Access-Control-Allow-Origin']).toBe('https://example.com');
+
+            const res = await request(port, { method: 'OPTIONS', path: '/anything' });
+            expect(res.status).toBe(204);
+            expect(res.headers['access-control-allow-origin']).toBe('https://example.com');
+        });
+    });
+
+    describe('Fichiers statiques, sécurité et cache conditionnel', () => {
+        beforeEach(() => {
+            router.serveStaticFiles(staticDir);
+        });
+
+        test('sert index.html et les fichiers classiques', async () => {
+            const root = await request(port, { path: '/' });
+            expect(root.status).toBe(200);
+            expect(root.body).toBe('<h1>Home</h1>');
+
+            const file = await request(port, { path: '/hello.txt?v=1' });
+            expect(file.status).toBe(200);
+            expect(file.body).toBe('Hello Static');
+            expect(file.headers.etag).toBeDefined();
+            expect(file.headers['last-modified']).toBeDefined();
+        });
+
+        test('renvoie 304 Not Modified via If-None-Match et If-Modified-Since', async () => {
+            const first = await request(port, { path: '/hello.txt' });
+            const etag = first.headers.etag as string;
+            const lastModified = first.headers['last-modified'] as string;
+
+            const byEtag = await request(port, {
+                path: '/hello.txt',
+                headers: { 'If-None-Match': etag }
+            });
+            expect(byEtag.status).toBe(304);
+            expect(byEtag.body).toBe('');
+
+            const byDate = await request(port, {
+                path: '/hello.txt',
+                headers: { 'If-Modified-Since': lastModified }
+            });
+            expect(byDate.status).toBe(304);
+        });
+
+        test('bloque les dotfiles (.env) avec 403', async () => {
+            const res = await request(port, { path: '/.env' });
+            expect(res.status).toBe(403);
+        });
+
+        test('bloque les tentatives de Path Traversal avec 403', async () => {
+            const res = await request(port, { path: '/%2e%2e/%2e%2e/etc/passwd' });
+            expect(res.status).toBe(403);
+        });
+
+        test('bloque les octets nuls (%00) avec 400', async () => {
+            const res = await request(port, { path: '/hello.txt%00.png' });
+            expect(res.status).toBe(400);
+        });
     });
 });

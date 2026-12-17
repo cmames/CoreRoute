@@ -49,6 +49,14 @@ declare module 'http' {
         query: Record<string, string | string[]>;
 
         /**
+         * Optional parsed request body populated by body-parsing guards such as `CoreRoute.parseJson()`.
+         *
+         * @property [body]
+         * @type {unknown}
+         */
+        body?: unknown;
+
+        /**
          * Optional object used by guards or middlewares to attach request-scoped data
          * (such as a decoded JWT payload or authenticated user details) for downstream handlers.
          *
@@ -91,6 +99,21 @@ export interface Route {
 }
 
 /**
+ * Interface representing a prefixed route group with shared sequential guards.
+ * Exposed as the callback argument of {@link CoreRoute.group}.
+ * @interface
+ */
+export interface RouteGroup {
+    get(routePattern: string, ...callbacks: CoreRouteRequestHandler[]): void;
+    put(routePattern: string, ...callbacks: CoreRouteRequestHandler[]): void;
+    post(routePattern: string, ...callbacks: CoreRouteRequestHandler[]): void;
+    delete(routePattern: string, ...callbacks: CoreRouteRequestHandler[]): void;
+    patch(routePattern: string, ...callbacks: CoreRouteRequestHandler[]): void;
+    all(routePattern: string, ...callbacks: CoreRouteRequestHandler[]): void;
+    group(prefix: string, ...guardsAndSetup: [...CoreRouteRequestHandler[], (group: RouteGroup) => void]): void;
+}
+
+/**
  * Type definition for route handler and guard functions in CoreRoute.
  * A CoreRouteRequestHandler processes incoming HTTP requests either as a guard/middleware
  * or as the final route controller sending back a response.
@@ -106,6 +129,32 @@ export type CoreRouteRequestHandler = (
     res: CoreRouteResponse
 ) => void | boolean | Promise<void | boolean>;
 
+/**
+ * Type definition for global error handler functions in CoreRoute.
+ * Invoked when a synchronous or asynchronous exception occurs inside a route handler or guard.
+ *
+ * @param {unknown} error The thrown or rejected error value.
+ * @param {http.IncomingMessage} req The incoming HTTP request object.
+ * @param {CoreRouteResponse} res The CoreRoute response object.
+ * @returns {void | Promise<void>}
+ */
+export type CoreRouteErrorHandler = (
+    error: unknown,
+    req: http.IncomingMessage,
+    res: CoreRouteResponse
+) => void | Promise<void>;
+
+/**
+ * Options for configuring the {@link CoreRoute.parseJson} middleware guard.
+ * @interface
+ */
+export interface JsonBodyOptions {
+    /**
+     * Maximum allowed request body size in bytes.
+     * Defaults to 1,048,576 bytes (1 MiB).
+     */
+    maxBytes?: number;
+}
 
 /**
  * @author Mames Christophe
@@ -132,7 +181,8 @@ export class CoreRoute {
         'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, PATCH, OPTIONS',
         'Access-Control-Allow-Headers': 'Content-Type, Authorization'
     };
-
+    #errorCallback: CoreRouteErrorHandler | null = null;
+    #notFoundCallback: CoreRouteRequestHandler | null = null;
 
     /**
      * Constructor for the CoreRoute class.<br>
@@ -242,13 +292,13 @@ export class CoreRoute {
      *   res.status(200).json({ message: `Item ${req.params.id} updated` });
      * });
      */
-    put(routePattern: string, ...callback : CoreRouteRequestHandler[]) {
+    put(routePattern: string, ...callbacks : CoreRouteRequestHandler[]) {
         const { regex, paramNames } = this.#pathToRegex(routePattern);
         this.#puts.push({
             routePattern: routePattern,
             regex: regex,
             paramNames: paramNames,
-            handler: this.#composeHandlers(callback)
+            handler: this.#composeHandlers(callbacks)
         });
     } 
 
@@ -263,13 +313,13 @@ export class CoreRoute {
      *   // Handle create item logic
      * });
      */
-    post(routePattern: string, ...callback : CoreRouteRequestHandler[]) {
+    post(routePattern: string, ...callbacks : CoreRouteRequestHandler[]) {
         const { regex, paramNames } = this.#pathToRegex(routePattern);
         this.#posts.push({
             routePattern: routePattern,
             regex: regex,
             paramNames: paramNames,
-            handler: this.#composeHandlers(callback)
+            handler: this.#composeHandlers(callbacks)
         });
     } 
 
@@ -284,13 +334,13 @@ export class CoreRoute {
      *   // Handle delete item logic
      * });
      */
-    delete(routePattern: string, ...callback : CoreRouteRequestHandler[]) {
+    delete(routePattern: string, ...callbacks : CoreRouteRequestHandler[]) {
         const { regex, paramNames } = this.#pathToRegex(routePattern);
         this.#deletes.push({
             routePattern: routePattern,
             regex: regex,
             paramNames: paramNames,
-            handler: this.#composeHandlers(callback)
+            handler: this.#composeHandlers(callbacks)
         });
     } 
 
@@ -305,13 +355,13 @@ export class CoreRoute {
      *   // Handle partial update item logic
      * });
      */
-    patch(routePattern: string, ...callback : CoreRouteRequestHandler[]) {
+    patch(routePattern: string, ...callbacks : CoreRouteRequestHandler[]) {
         const { regex, paramNames } = this.#pathToRegex(routePattern);
         this.#patchs.push({
             routePattern: routePattern,
             regex: regex,
             paramNames: paramNames,
-            handler: this.#composeHandlers(callback)
+            handler: this.#composeHandlers(callbacks)
         });
     } 
 
@@ -326,12 +376,69 @@ export class CoreRoute {
      *   // Handle request for any HTTP method to /api/items
      * });
      */
-    all(routePattern: string, ...callback : CoreRouteRequestHandler[]) {
-        this.get(routePattern, ...callback);
-        this.put(routePattern, ...callback);
-        this.post(routePattern, ...callback);
-        this.delete(routePattern, ...callback);
-        this.patch(routePattern, ...callback);
+    all(routePattern: string, ...callbacks : CoreRouteRequestHandler[]) {
+        this.get(routePattern, ...callbacks);
+        this.put(routePattern, ...callbacks);
+        this.post(routePattern, ...callbacks);
+        this.delete(routePattern, ...callbacks);
+        this.patch(routePattern, ...callbacks);
+    }
+
+    /**
+     * Registers a group of routes sharing a common URL prefix and optional sequential guards.
+     * Groups can be nested; prefixes and guards are automatically inherited in order.
+     *
+     * @public
+     * @param {string} prefix The base URL prefix applied to all routes in the group.
+     * @param {...Array<CoreRouteRequestHandler | ((group: RouteGroup) => void)>} guardsAndSetup
+     *        Optional shared guard handlers followed by the setup callback receiving the group proxy.
+     * @example
+     * router.group('/api/admin', verifyToken, isAdmin, (admin) => {
+     *   admin.get('/users', listUsers);         // GET /api/admin/users
+     *   admin.delete('/users/:id', deleteUser); // DELETE /api/admin/users/:id
+     * });
+     */
+    group(
+        prefix: string,
+        ...guardsAndSetup: [...CoreRouteRequestHandler[], (group: RouteGroup) => void]
+    ): void {
+        if (guardsAndSetup.length === 0) {
+            throw new Error('CoreRoute: group() requires a setup callback function.');
+        }
+
+        const setup = guardsAndSetup[guardsAndSetup.length - 1] as (group: RouteGroup) => void;
+        if (typeof setup !== 'function') {
+            throw new Error('CoreRoute: The last argument of group() must be a setup callback function.');
+        }
+
+        const sharedGuards = guardsAndSetup.slice(0, -1) as CoreRouteRequestHandler[];
+
+        const groupProxy: RouteGroup = {
+            get: (routePattern, ...callbacks) =>
+                this.get(this.#joinPaths(prefix, routePattern), ...sharedGuards, ...callbacks),
+            put: (routePattern, ...callbacks) =>
+                this.put(this.#joinPaths(prefix, routePattern), ...sharedGuards, ...callbacks),
+            post: (routePattern, ...callbacks) =>
+                this.post(this.#joinPaths(prefix, routePattern), ...sharedGuards, ...callbacks),
+            delete: (routePattern, ...callbacks) =>
+                this.delete(this.#joinPaths(prefix, routePattern), ...sharedGuards, ...callbacks),
+            patch: (routePattern, ...callbacks) =>
+                this.patch(this.#joinPaths(prefix, routePattern), ...sharedGuards, ...callbacks),
+            all: (routePattern, ...callbacks) =>
+                this.all(this.#joinPaths(prefix, routePattern), ...sharedGuards, ...callbacks),
+            group: (subPrefix, ...subGuardsAndSetup) => {
+                const subSetup = subGuardsAndSetup[subGuardsAndSetup.length - 1] as (group: RouteGroup) => void;
+                const subGuards = subGuardsAndSetup.slice(0, -1) as CoreRouteRequestHandler[];
+                this.group(
+                    this.#joinPaths(prefix, subPrefix),
+                    ...sharedGuards,
+                    ...subGuards,
+                    subSetup
+                );
+            }
+        };
+
+        setup(groupProxy);
     }
 
     /**
@@ -343,7 +450,7 @@ export class CoreRoute {
      * @example
      * coreroute.serveStaticFiles('./public'); // Serve static files from the 'public' directory
      */
-     serveStaticFiles(folder: string) { 
+    serveStaticFiles(folder: string) { 
         this.#staticFolder = folder;
         this.#isStaticServingEnabled = true;
     }
@@ -366,7 +473,6 @@ export class CoreRoute {
      *                                 This is used only when the second argument is HTTPS options.
      * @returns {void}
      * @example
-     * ```typescript
      * // Start HTTP server with a callback
      * router.listen(3000, () => {
      *   console.log('HTTP server listening on port 3000');
@@ -384,7 +490,6 @@ export class CoreRoute {
      * // Start HTTPS server with options but without a callback
      * const httpsOptionsNoCallback = { ... };
      * router.listen(8443, httpsOptionsNoCallback);
-     * ```
      */
     listen(port: number, optionsOrCallback?: https.ServerOptions | (() => void), callback?: () => void): void {
         let server: http.Server | https.Server;
@@ -434,12 +539,132 @@ export class CoreRoute {
      * for example during testing or when the application needs to exit.
      *
      * @example
-     * ```typescript
      * coreRoute.close(); // Stop the server
-     * ```
      */
     close(){
         this.#serverInstance?.close();
+    }
+
+    /**
+     * Registers a custom global error handler for uncaught synchronous and asynchronous exceptions
+     * raised within route handlers or guards.
+     *
+     * @public
+     * @param {CoreRouteErrorHandler} handler The error handler function receiving `(error, req, res)`.
+     * @returns {this} The CoreRoute instance for method chaining.
+     * @example
+     * router.onError((err, req, res) => {
+     *   console.error(err);
+     *   res.status(500).json({ error: 'Something went wrong' });
+     * });
+     */
+    onError(handler: CoreRouteErrorHandler): this {
+        this.#errorCallback = handler;
+        return this;
+    }
+
+    /**
+     * Registers a custom global handler invoked when no route matches the incoming request
+     * and no static file is found.
+     *
+     * @public
+     * @param {CoreRouteRequestHandler} handler The 404 handler function receiving `(req, res)`.
+     * @returns {this} The CoreRoute instance for method chaining.
+     * @example
+     * router.onNotFound((req, res) => {
+     *   res.status(404).json({ error: `Route ${req.url} not found` });
+     * });
+     */
+    onNotFound(handler: CoreRouteRequestHandler): this {
+        this.#notFoundCallback = handler;
+        return this;
+    }
+
+    /**
+     * Creates a sequential guard handler that reads and parses a JSON request body into `req.body`.
+     * Verifies the `Content-Type` header includes `application/json`, enforces a configurable size limit,
+     * and responds with `413 Payload Too Large` or `400 Bad Request` on invalid input.
+     *
+     * @param {JsonBodyOptions} [options] Configuration options for JSON parsing.
+     * @returns {CoreRouteRequestHandler} A guard handler suitable for route definitions.
+     * @example
+     * router.post('/api/users', CoreRoute.parseJson({ maxBytes: 512 * 1024 }), (req, res) => {
+     *   res.status(201).json({ received: req.body });
+     * });
+     */
+    static parseJson(options: JsonBodyOptions = {}): CoreRouteRequestHandler {
+        const maxBytes = options.maxBytes ?? 1_048_576;
+
+        return async (req: http.IncomingMessage, res: CoreRouteResponse): Promise<boolean> => {
+            const contentType = req.headers['content-type'] ?? '';
+            if (!contentType.toLowerCase().includes('application/json')) {
+                res.status(415).json({ error: 'Unsupported Media Type: expected application/json' });
+                return false;
+            }
+
+            const chunks: Buffer[] = [];
+            let totalBytes = 0;
+
+            try {
+                for await (const chunk of req) {
+                    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+                    totalBytes += buffer.length;
+
+                    if (totalBytes > maxBytes) {
+                        res.set('Connection', 'close');
+                        res.status(413).json({ error: 'Payload Too Large' });
+                        req.resume(); // Draine et ignore le reste du flux sans couper le socket
+                        return false;
+                    }
+
+                    chunks.push(buffer);
+                }
+            } catch {
+                if (!res.headersSent) {
+                    res.status(400).json({ error: 'Bad Request: failed to read request body' });
+                }
+                return false;
+            }
+
+            if (totalBytes === 0) {
+                req.body = undefined;
+                return true;
+            }
+
+            try {
+                const rawBody = Buffer.concat(chunks).toString('utf8');
+                req.body = JSON.parse(rawBody);
+                return true;
+            } catch {
+                res.status(400).json({ error: 'Bad Request: invalid JSON payload' });
+                return false;
+            }
+        };
+    }
+
+    /**
+     * Normalizes and joins a route prefix with a sub-route pattern.
+     * Avoids duplicate or trailing slashes while preserving a leading slash.
+     *
+     * @private
+     * @param {string} prefix The group base path prefix.
+     * @param {string} routePattern The relative route pattern inside the group.
+     * @returns {string} The normalized full route path.
+     */
+    #joinPaths(prefix: string, routePattern: string): string {
+        const cleanPrefix = prefix.trim().replace(/^\/+|\/+$/g, '');
+        const cleanRoute = routePattern.trim().replace(/^\/+|\/+$/g, '');
+
+        if (!cleanPrefix && !cleanRoute) {
+            return '/';
+        }
+        if (!cleanPrefix) {
+            return `/${cleanRoute}`;
+        }
+        if (!cleanRoute) {
+            return `/${cleanPrefix}`;
+        }
+        return `/${cleanPrefix}/${cleanRoute}`;
     }
 
     /**
@@ -500,7 +725,7 @@ export class CoreRoute {
                         }
                     }
                     req.params = params;
-                    
+
                     const query: Record<string, string | string[]> = {};
                     for (const [key, value] of url.searchParams.entries()) {
                         const existing = query[key];
@@ -520,17 +745,11 @@ export class CoreRoute {
                         const result = route.handler(req, coreRes);
                         if (this.#isPromise(result)) {
                             result.catch((error: unknown) => {
-                                console.error('CoreRoute - Async handler error:', error);
-                                if (!res.headersSent) {
-                                    this.#errorHandler(res, 500, "Internal Server Error");
-                                }
+                                this.#handleException(error, req, res, coreRes);
                             });
                         }
                     } catch (error) {
-                        console.error('CoreRoute - Sync handler error:', error);
-                        if (!res.headersSent) {
-                            this.#errorHandler(res, 500, "Internal Server Error");
-                        }
+                        this.#handleException(error, req, res, coreRes);
                     }
                     return;
                 }
@@ -540,7 +759,7 @@ export class CoreRoute {
         if (this.#isStaticServingEnabled) {
             this.#staticHandler(req, res);
         } else {
-            this.#errorHandler(res, 404, "Route Not Found");
+            this.#handleNotFound(req, res);
         }
     }
 
@@ -567,8 +786,8 @@ export class CoreRoute {
     #staticHandler(req: http.IncomingMessage, res: http.ServerResponse) {
         let pathname: string;
         try {
-            const parsedUrl = new URL(req.url || '/', 'http://localhost');
-            pathname = decodeURIComponent(parsedUrl.pathname);
+            const pathWithoutQuery = (req.url || '/').split('?')[0];
+            pathname = decodeURIComponent(pathWithoutQuery);
         } catch {
             this.#errorHandler(res, 400, "Bad Request");
             return;
@@ -582,13 +801,11 @@ export class CoreRoute {
         const resolvedRoot = path.resolve(this.#staticFolder);
         const resolvedPath = path.resolve(resolvedRoot, `.${pathname}`);
 
-        // Enforce strict containment inside the static root folder
         if (resolvedPath !== resolvedRoot && !resolvedPath.startsWith(resolvedRoot + path.sep)) {
             this.#errorHandler(res, 403, "Forbidden");
             return;
         }
 
-        // Block any path segment starting with a dot (e.g. .env, .htaccess, .git/config)
         const relativePath = path.relative(resolvedRoot, resolvedPath);
         const hasHiddenSegment = relativePath.split(path.sep).some(segment => segment.startsWith('.'));
         if (hasHiddenSegment) {
@@ -597,50 +814,84 @@ export class CoreRoute {
         }
 
         fs.stat(resolvedPath, (statErr, stats) => {
-            if (!statErr && stats.isDirectory()) {
+            if (statErr) {
+                this.#handleNotFound(req, res);
+                return;
+            }
+
+            if (stats.isDirectory()) {
                 const indexPath = path.join(resolvedPath, 'index.html');
-                fs.access(indexPath, fs.constants.R_OK, (indexAccessErr) => {
-                    if (!indexAccessErr) {
-                        this.#serveFile(indexPath, req, res);
+                fs.stat(indexPath, (indexStatErr, indexStats) => {
+                    if (!indexStatErr && indexStats.isFile()) {
+                        this.#serveFile(indexPath, indexStats, req, res);
                     } else {
-                        this.#errorHandler(res, 404, "File Not Found");
+                        this.#handleNotFound(req, res);
                     }
                 });
             } else {
-                this.#serveFile(resolvedPath, req, res);
+                this.#serveFile(resolvedPath, stats, req, res);
             }
         });
     }
 
     /**
-     * Streams a validated static file to the HTTP response.<br>
-     * If the file is found, it is streamed to the response. If not found, a 404 error is sent.<br>
+     * Streams a validated static file to the HTTP response with conditional cache headers.<br>
+     * Computes a weak `ETag` and `Last-Modified` header from file metadata and responds with
+     * `304 Not Modified` without opening a read stream when the client cache is still valid.<br>
      *<br>
      * @private
      * @param {string} filePath The validated absolute path to the file.
+     * @param {fs.Stats} stats File statistics retrieved via `fs.stat`.
      * @param {http.IncomingMessage} req The incoming HTTP request object.
      * @param {http.ServerResponse} res The HTTP server response object.
      */
-    #serveFile(filePath: string, req: http.IncomingMessage, res: http.ServerResponse) {
+    #serveFile(filePath: string, stats: fs.Stats, req: http.IncomingMessage, res: http.ServerResponse) {
         fs.access(filePath, fs.constants.R_OK, (accessErr) => {
-            if (!accessErr) {
-                const mimeType = MimeTypes.getType(filePath);
-                res.writeHead(200, { "Content-Type": mimeType });
-                const stream = fs.createReadStream(filePath);
-                stream.on('error', (err) => {
-                    console.error('CoreRoute - Static file stream error:', err);
-                    if (!res.headersSent) {
-                        this.#errorHandler(res, 500, "Internal Server Error");
-                    } else {
-                        res.destroy();
-                    }
-                });
-                stream.pipe(res);
-            } else {
-                this.#errorHandler(res, 404, "File Not Found");
+            if (accessErr) {
+                this.#handleNotFound(req, res);
+                return;
             }
+
+            const etag = `W/"${stats.size.toString(16)}-${Math.floor(stats.mtimeMs).toString(16)}"`;
+            const lastModified = stats.mtime.toUTCString();
+
+            const ifNoneMatch = req.headers['if-none-match'];
+            const ifModifiedSince = req.headers['if-modified-since'];
+
+            // Check ETag first (RFC 9110 takes precedence over If-Modified-Since)
+            const etagMatches = ifNoneMatch !== undefined && ifNoneMatch.split(',').map(v => v.trim()).includes(etag);
+            const notModifiedSince = ifNoneMatch === undefined
+                && ifModifiedSince !== undefined
+                && Date.parse(ifModifiedSince) >= Math.floor(stats.mtimeMs / 1000) * 1000;
+
+            if (etagMatches || notModifiedSince) {
+                res.writeHead(304, {
+                    'ETag': etag,
+                    'Last-Modified': lastModified
+                });
+                res.end();
+                return;
+            }
+
+            const mimeType = MimeTypes.getType(filePath);
+            res.writeHead(200, {
+                'Content-Type': mimeType,
+                'ETag': etag,
+                'Last-Modified': lastModified
+            });
+            const stream = fs.createReadStream(filePath);
+            stream.on('error', (err) => {
+                console.error('CoreRoute - Static file stream error:', err);
+                if (!res.headersSent) {
+                    this.#errorHandler(res, 500, "Internal Server Error");
+                } else {
+                    res.destroy();
+                }
+            });
+            stream.pipe(res);
         });
     }
+
 
     /**
      * Centralized error handler for sending error responses to the client.<br>
@@ -705,5 +956,75 @@ export class CoreRoute {
             }
         };
     }
+
+    /**
+     * Invokes the custom error handler if registered, otherwise falls back to the default plain-text error response.
+     *
+     * @private
+     * @param {unknown} error The caught error.
+     * @param {http.IncomingMessage} req The incoming HTTP request object.
+     * @param {http.ServerResponse} res The raw HTTP server response object.
+     * @param {CoreRouteResponse} coreRes The wrapped CoreRoute response object.
+     */
+    #handleException(error: unknown, req: http.IncomingMessage, res: http.ServerResponse, coreRes: CoreRouteResponse): void {
+        if (res.headersSent) {
+            return;
+        }
+
+        if (!this.#errorCallback) {
+            console.error('CoreRoute - Handler error:', error);
+            this.#errorHandler(res, 500, "Internal Server Error");
+            return;
+        }
+
+        try {
+            const result = this.#errorCallback(error, req, coreRes);
+            if (this.#isPromise(result)) {
+                result.catch((hookError: unknown) => {
+                    console.error('CoreRoute - Unhandled error in onError hook:', hookError);
+                    if (!res.headersSent) {
+                        this.#errorHandler(res, 500, "Internal Server Error");
+                    }
+                });
+            }
+        } catch (hookError) {
+            console.error('CoreRoute - Unhandled error in onError hook:', hookError);
+            if (!res.headersSent) {
+                this.#errorHandler(res, 500, "Internal Server Error");
+            }
+        }
+    }
+
+    /**
+     * Invokes the custom 404 handler if registered, otherwise falls back to the default plain-text 404 response.
+     *
+     * @private
+     * @param {http.IncomingMessage} req The incoming HTTP request object.
+     * @param {http.ServerResponse} res The raw HTTP server response object.
+     */
+    #handleNotFound(req: http.IncomingMessage, res: http.ServerResponse): void {
+        if (res.headersSent) {
+            return;
+        }
+
+        if (!this.#notFoundCallback) {
+            this.#errorHandler(res, 404, "Route Not Found");
+            return;
+        }
+
+        const coreRes = new CoreRouteResponse(res);
+        this.#applyCorsHeaders(res);
+        try {
+            const result = this.#notFoundCallback(req, coreRes);
+            if (this.#isPromise(result)) {
+                result.catch((error: unknown) => {
+                    this.#handleException(error, req, res, coreRes);
+                });
+            }
+        } catch (error) {
+            this.#handleException(error, req, res, coreRes);
+        }
+    }
+
 
 }

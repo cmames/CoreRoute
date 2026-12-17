@@ -125,4 +125,19 @@ export class CoreRouteResponse {
         }
         this.#res.end();
     }
+    /**
+     * Redirects the client to the specified URL with an HTTP redirect status code.
+     * Defaults to `302 Found`.
+     *
+     * @param {string} url The target URL or relative path for the `Location` header.
+     * @param {number} [statusCode=302] The HTTP redirect status code (e.g., 301, 302, 303, 307, 308).
+     * @returns {void}
+     */
+    redirect(url, statusCode = 302) {
+        if (!this.#res.headersSent) {
+            this.set('Location', url);
+            this.#res.writeHead(statusCode);
+        }
+        this.#res.end();
+    }
 }

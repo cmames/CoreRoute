@@ -41,6 +41,13 @@ declare module 'http' {
          */
         query: Record<string, string | string[]>;
         /**
+         * Optional parsed request body populated by body-parsing guards such as `CoreRoute.parseJson()`.
+         *
+         * @property [body]
+         * @type {unknown}
+         */
+        body?: unknown;
+        /**
          * Optional object used by guards or middlewares to attach request-scoped data
          * (such as a decoded JWT payload or authenticated user details) for downstream handlers.
          *
@@ -80,6 +87,20 @@ export interface Route {
     handler: CoreRouteRequestHandler;
 }
 /**
+ * Interface representing a prefixed route group with shared sequential guards.
+ * Exposed as the callback argument of {@link CoreRoute.group}.
+ * @interface
+ */
+export interface RouteGroup {
+    get(routePattern: string, ...callbacks: CoreRouteRequestHandler[]): void;
+    put(routePattern: string, ...callbacks: CoreRouteRequestHandler[]): void;
+    post(routePattern: string, ...callbacks: CoreRouteRequestHandler[]): void;
+    delete(routePattern: string, ...callbacks: CoreRouteRequestHandler[]): void;
+    patch(routePattern: string, ...callbacks: CoreRouteRequestHandler[]): void;
+    all(routePattern: string, ...callbacks: CoreRouteRequestHandler[]): void;
+    group(prefix: string, ...guardsAndSetup: [...CoreRouteRequestHandler[], (group: RouteGroup) => void]): void;
+}
+/**
  * Type definition for route handler and guard functions in CoreRoute.
  * A CoreRouteRequestHandler processes incoming HTTP requests either as a guard/middleware
  * or as the final route controller sending back a response.
@@ -91,6 +112,27 @@ export interface Route {
  *          to the next handler, or a Promise resolving to these values.
  */
 export type CoreRouteRequestHandler = (req: http.IncomingMessage, res: CoreRouteResponse) => void | boolean | Promise<void | boolean>;
+/**
+ * Type definition for global error handler functions in CoreRoute.
+ * Invoked when a synchronous or asynchronous exception occurs inside a route handler or guard.
+ *
+ * @param {unknown} error The thrown or rejected error value.
+ * @param {http.IncomingMessage} req The incoming HTTP request object.
+ * @param {CoreRouteResponse} res The CoreRoute response object.
+ * @returns {void | Promise<void>}
+ */
+export type CoreRouteErrorHandler = (error: unknown, req: http.IncomingMessage, res: CoreRouteResponse) => void | Promise<void>;
+/**
+ * Options for configuring the {@link CoreRoute.parseJson} middleware guard.
+ * @interface
+ */
+export interface JsonBodyOptions {
+    /**
+     * Maximum allowed request body size in bytes.
+     * Defaults to 1,048,576 bytes (1 MiB).
+     */
+    maxBytes?: number;
+}
 /**
  * @author Mames Christophe
  * @license GPL-3.0-or-later
@@ -189,7 +231,7 @@ export declare class CoreRoute {
      *   res.status(200).json({ message: `Item ${req.params.id} updated` });
      * });
      */
-    put(routePattern: string, ...callback: CoreRouteRequestHandler[]): void;
+    put(routePattern: string, ...callbacks: CoreRouteRequestHandler[]): void;
     /**
      * Defines one or more sequential handler functions for handling POST requests to a specific route.<br>
      * Supports multiple sequential guards and controllers; see {@link CoreRoute.get} for multi-handler usage examples.<br>
@@ -201,7 +243,7 @@ export declare class CoreRoute {
      *   // Handle create item logic
      * });
      */
-    post(routePattern: string, ...callback: CoreRouteRequestHandler[]): void;
+    post(routePattern: string, ...callbacks: CoreRouteRequestHandler[]): void;
     /**
      * Defines one or more sequential handler functions for handling DELETE requests to a specific route.<br>
      * Supports multiple sequential guards and controllers; see {@link CoreRoute.get} for multi-handler usage examples.<br>
@@ -213,7 +255,7 @@ export declare class CoreRoute {
      *   // Handle delete item logic
      * });
      */
-    delete(routePattern: string, ...callback: CoreRouteRequestHandler[]): void;
+    delete(routePattern: string, ...callbacks: CoreRouteRequestHandler[]): void;
     /**
      * Defines one or more sequential handler functions for handling PATCH requests to a specific route.<br>
      * Supports multiple sequential guards and controllers; see {@link CoreRoute.get} for multi-handler usage examples.<br>
@@ -225,7 +267,7 @@ export declare class CoreRoute {
      *   // Handle partial update item logic
      * });
      */
-    patch(routePattern: string, ...callback: CoreRouteRequestHandler[]): void;
+    patch(routePattern: string, ...callbacks: CoreRouteRequestHandler[]): void;
     /**
      * Defines one or more sequential handler functions for handling requests for ALL HTTP methods to a specific route.<br>
      * Supports multiple sequential guards and controllers; see {@link CoreRoute.get} for multi-handler usage examples.<br>
@@ -237,7 +279,22 @@ export declare class CoreRoute {
      *   // Handle request for any HTTP method to /api/items
      * });
      */
-    all(routePattern: string, ...callback: CoreRouteRequestHandler[]): void;
+    all(routePattern: string, ...callbacks: CoreRouteRequestHandler[]): void;
+    /**
+     * Registers a group of routes sharing a common URL prefix and optional sequential guards.
+     * Groups can be nested; prefixes and guards are automatically inherited in order.
+     *
+     * @public
+     * @param {string} prefix The base URL prefix applied to all routes in the group.
+     * @param {...Array<CoreRouteRequestHandler | ((group: RouteGroup) => void)>} guardsAndSetup
+     *        Optional shared guard handlers followed by the setup callback receiving the group proxy.
+     * @example
+     * router.group('/api/admin', verifyToken, isAdmin, (admin) => {
+     *   admin.get('/users', listUsers);         // GET /api/admin/users
+     *   admin.delete('/users/:id', deleteUser); // DELETE /api/admin/users/:id
+     * });
+     */
+    group(prefix: string, ...guardsAndSetup: [...CoreRouteRequestHandler[], (group: RouteGroup) => void]): void;
     /**
      * Enables serving static files from a specified folder.<br>
      * When enabled, if a requested path does not match any defined API routes,<br>
@@ -266,7 +323,6 @@ export declare class CoreRoute {
      *                                 This is used only when the second argument is HTTPS options.
      * @returns {void}
      * @example
-     * ```typescript
      * // Start HTTP server with a callback
      * router.listen(3000, () => {
      *   console.log('HTTP server listening on port 3000');
@@ -284,7 +340,6 @@ export declare class CoreRoute {
      * // Start HTTPS server with options but without a callback
      * const httpsOptionsNoCallback = { ... };
      * router.listen(8443, httpsOptionsNoCallback);
-     * ```
      */
     listen(port: number, optionsOrCallback?: https.ServerOptions | (() => void), callback?: () => void): void;
     /**
@@ -300,9 +355,47 @@ export declare class CoreRoute {
      * for example during testing or when the application needs to exit.
      *
      * @example
-     * ```typescript
      * coreRoute.close(); // Stop the server
-     * ```
      */
     close(): void;
+    /**
+     * Registers a custom global error handler for uncaught synchronous and asynchronous exceptions
+     * raised within route handlers or guards.
+     *
+     * @public
+     * @param {CoreRouteErrorHandler} handler The error handler function receiving `(error, req, res)`.
+     * @returns {this} The CoreRoute instance for method chaining.
+     * @example
+     * router.onError((err, req, res) => {
+     *   console.error(err);
+     *   res.status(500).json({ error: 'Something went wrong' });
+     * });
+     */
+    onError(handler: CoreRouteErrorHandler): this;
+    /**
+     * Registers a custom global handler invoked when no route matches the incoming request
+     * and no static file is found.
+     *
+     * @public
+     * @param {CoreRouteRequestHandler} handler The 404 handler function receiving `(req, res)`.
+     * @returns {this} The CoreRoute instance for method chaining.
+     * @example
+     * router.onNotFound((req, res) => {
+     *   res.status(404).json({ error: `Route ${req.url} not found` });
+     * });
+     */
+    onNotFound(handler: CoreRouteRequestHandler): this;
+    /**
+     * Creates a sequential guard handler that reads and parses a JSON request body into `req.body`.
+     * Verifies the `Content-Type` header includes `application/json`, enforces a configurable size limit,
+     * and responds with `413 Payload Too Large` or `400 Bad Request` on invalid input.
+     *
+     * @param {JsonBodyOptions} [options] Configuration options for JSON parsing.
+     * @returns {CoreRouteRequestHandler} A guard handler suitable for route definitions.
+     * @example
+     * router.post('/api/users', CoreRoute.parseJson({ maxBytes: 512 * 1024 }), (req, res) => {
+     *   res.status(201).json({ received: req.body });
+     * });
+     */
+    static parseJson(options?: JsonBodyOptions): CoreRouteRequestHandler;
 }

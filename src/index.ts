@@ -8,7 +8,7 @@
  *
  * @remarks
  * This documentation provides details on the CoreRoute API, including classes, methods, and interfaces.
- * For getting started guides and usage examples, please refer to the main [README.md](./README.md) file.
+ * For getting started guides and usage examples, please refer to the main [README.md](../README.md) file.
  *
  * @license [GPL-3.0-or-later](https://spdx.org/licenses/GPL-3.0-or-later.html)
  * @author Mames Christophe
@@ -16,9 +16,13 @@
 
 export { CoreRoute } from './core-route.js';
 export { MimeTypes } from './mime-type.js';
+export { CoreRouteResponse } from './core-route-response.js';
 
-// types ans interfaces re-exports
-
-export { Route } from './core-route.js';
-export type { CoreRouteRequestHandler } from './core-route.js';
 export type { MimeTypeMap } from './mime-type.js';
+export type { 
+    Route,
+    RouteGroup,
+    CoreRouteRequestHandler, 
+    CoreRouteErrorHandler,
+    JsonBodyOptions 
+} from './core-route.js';

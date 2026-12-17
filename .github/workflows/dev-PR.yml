@@ -22,10 +22,13 @@ jobs:
         run: npm install
 
       - name: Run ESLint Check
-        id: eslint-check
-        run: npx eslint src/**/*.ts
+        run: npm run lint
         continue-on-error: true
 
+      - name: Run Jest Tests
+        run: npm run test
+        continue-on-error: true
+        
       - name: Déterminer la Version Actuelle et la Version Précédente (sur dev)
         id: determine_version_change
         run: |

@@ -1,22 +1,22 @@
 {
   "name": "coreroute",
-  "version": "1.6.1",
+  "version": "1.7.0",
   "description": "A simplified HTTP Router class for Node.js applications",
   "main": "dist/index.js",
-  "types": "dist/coreroute.d.ts",
+  "types": "dist/index.d.ts",
   "type": "module",
   "scripts": {
     ".xscripts": "chmod +x .github/scripts/patch.sh && chmod +x .github/scripts/minor.sh && chmod +x .github/scripts/major.sh",
     "doc:md": "rimraf docs/markdown && typedoc --plugin typedoc-plugin-markdown --out docs/markdown src/index.ts",
     "doc:html": "rimraf docs/html && typedoc --out docs/html src/index.ts",
-    "doc": "(npm run doc:md && npm run doc:html) || (rimraf docs ; echo 'ERREUR: La génération de la documentation a échoué. Vérifiez les logs.')",
+    "docs": "(npm run doc:md && npm run doc:html) || (rimraf docs ; echo 'ERREUR: La génération de la documentation a échoué. Vérifiez les logs.')",
     "lint": "npx eslint src/**/*.ts",
     "build": "npx tsc",
-    "patch": "npm run lint && npm run build && npm run doc && npm run .xscripts && .github/scripts/patch.sh",
-    "minor": "npm run lint && npm run build && npm run doc && npm run .xscripts && .github/scripts/minor.sh",
-    "major": "npm run lint && npm run build && npm run doc && npm run .xscripts && .github/scripts/major.sh",
-    "control": "npm run lint && npm run build && npm run doc",
-    "test": "jest",
+    "patch": "npm run control && npm run .xscripts && .github/scripts/patch.sh",
+    "minor": "npm run control && npm run .xscripts && .github/scripts/minor.sh",
+    "major": "npm run control && npm run .xscripts && .github/scripts/major.sh",
+    "control": "npm run lint && npm run build && npm run test && npm run docs",
+    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js",
     "hotfix": "git checkout main && git pull origin main && git checkout hotfix && git reset --hard main && git push --force && echo 'ready to hotfix'"
   },
   "repository": {
@@ -39,7 +39,7 @@
   "homepage": "https://github.com/cmames/CoreRoute#readme",
   "devDependencies": {
     "@eslint/js": "^9.35.0",
-    "@types/jest": "^29.5.14",
+    "@types/jest": "^30.0.0",
     "@types/node": "^22.20.8",
     "@typescript-eslint/eslint-plugin": "^8.26.0",
     "@typescript-eslint/parser": "^8.26.0",
@@ -48,12 +48,12 @@
     "eslint-plugin-n": "^17.16.1",
     "eslint-plugin-promise": "^7.2.1",
     "globals": "^16.0.0",
-    "jest": "^29.7.0",
-    "ts-jest": "^29.2.6",
-    "typedoc": "^0.28.0",
-    "typedoc-plugin-markdown": "^4.8.1",
+    "jest": "^30.5.2",
+    "ts-jest": "^29.4.15",
+    "typedoc": "^0.28.20",
+    "typedoc-plugin-markdown": "^4.14.1",
     "typescript": "^5.7.3",
-    "typescript-eslint": "^8.26.0"
+    "typescript-eslint": "^8.76.0"
   },
   "files": [
     "dist",

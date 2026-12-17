@@ -28,27 +28,33 @@ jobs:
         run: npm install
 
       - name: Run ESLint Check
-        id: eslint-check
-        run: npx eslint src/**/*.ts
+        run: npm run lint
         continue-on-error: true
 
-      - name: Déterminer le Tag Git et Statut ESLint
+      - name: Run Jest Tests
+        run: npm run test
+        continue-on-error: true
+
+      - name: Déterminer le Tag Git et Statut
         id: set_git_tag
         if: always()
         run: |
           VERSION=$(jq -r '.version' package.json)
           ESLINT_STATUS="${{ steps.eslint-check.outcome }}"
+          TEST_STATUS="${{ steps.jest-tests.outcome }}"
 
-          if [ "$ESLINT_STATUS" == "success" ]; then
+          if [ "$ESLINT_STATUS" == "success" ] && [ "$TEST_STATUS" == "success" ]; then
             GIT_TAG="v${VERSION}"
-            echo "✔️ ESLint OK. Tag Git standard: ${GIT_TAG}"
+            CHECKS_OK="true"
+            echo "✔️ ESLint et Tests OK. Tag Git standard: ${GIT_TAG}"
           else
             GIT_TAG="v${VERSION}beta"
-            echo "❌ ESLint a détecté des erreurs. Tag Git BETA créé: ${GIT_TAG}"
+            CHECKS_OK="false"
+            echo "❌ Échec détecté (ESLint: ${ESLINT_STATUS}, Tests: ${TEST_STATUS}). Tag Git BETA créé: ${GIT_TAG}"
           fi
 
           echo "GIT_TAG=${GIT_TAG}" >> $GITHUB_OUTPUT
-          echo "ESLINT_STATUS=${ESLINT_STATUS}" >> $GITHUB_OUTPUT
+          echo "CHECKS_OK=${CHECKS_OK}" >> $GITHUB_OUTPUT
 
       - name: Créer et Pousser le tag Git Conditionnel
         run: |
@@ -59,15 +65,15 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Vérifier le statut ESLint (avant publication npm)
-        if: steps.set_git_tag.outputs.ESLINT_STATUS == 'failure'
+        if: steps.set_git_tag.outputs.CHECKS_OK == 'false'
         run: |
           echo "❌ ESLint a détecté des erreurs. La publication sur npm est annulée."
           exit 1
 
       - name: Compiler le projet TypeScript
-        if: steps.set_git_tag.outputs.ESLINT_STATUS == 'success'
+        if: steps.set_git_tag.outputs.CHECKS_OK == 'true'
         run: npm run build --if-present
 
       - name: Publier sur npm via Trusted Publishing (OIDC)
-        if: steps.set_git_tag.outputs.ESLINT_STATUS == 'success'
+        if: steps.set_git_tag.outputs.CHECKS_OK == 'true'
         run: npm publish --provenance --access public
