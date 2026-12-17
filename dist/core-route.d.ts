@@ -87,6 +87,20 @@ export interface Route {
     handler: CoreRouteRequestHandler;
 }
 /**
+ * Interface representing a prefixed route group with shared sequential guards.
+ * Exposed as the callback argument of {@link CoreRoute.group}.
+ * @interface
+ */
+export interface RouteGroup {
+    get(routePattern: string, ...callbacks: CoreRouteRequestHandler[]): void;
+    put(routePattern: string, ...callbacks: CoreRouteRequestHandler[]): void;
+    post(routePattern: string, ...callbacks: CoreRouteRequestHandler[]): void;
+    delete(routePattern: string, ...callbacks: CoreRouteRequestHandler[]): void;
+    patch(routePattern: string, ...callbacks: CoreRouteRequestHandler[]): void;
+    all(routePattern: string, ...callbacks: CoreRouteRequestHandler[]): void;
+    group(prefix: string, ...guardsAndSetup: [...CoreRouteRequestHandler[], (group: RouteGroup) => void]): void;
+}
+/**
  * Type definition for route handler and guard functions in CoreRoute.
  * A CoreRouteRequestHandler processes incoming HTTP requests either as a guard/middleware
  * or as the final route controller sending back a response.
@@ -217,7 +231,7 @@ export declare class CoreRoute {
      *   res.status(200).json({ message: `Item ${req.params.id} updated` });
      * });
      */
-    put(routePattern: string, ...callback: CoreRouteRequestHandler[]): void;
+    put(routePattern: string, ...callbacks: CoreRouteRequestHandler[]): void;
     /**
      * Defines one or more sequential handler functions for handling POST requests to a specific route.<br>
      * Supports multiple sequential guards and controllers; see {@link CoreRoute.get} for multi-handler usage examples.<br>
@@ -229,7 +243,7 @@ export declare class CoreRoute {
      *   // Handle create item logic
      * });
      */
-    post(routePattern: string, ...callback: CoreRouteRequestHandler[]): void;
+    post(routePattern: string, ...callbacks: CoreRouteRequestHandler[]): void;
     /**
      * Defines one or more sequential handler functions for handling DELETE requests to a specific route.<br>
      * Supports multiple sequential guards and controllers; see {@link CoreRoute.get} for multi-handler usage examples.<br>
@@ -241,7 +255,7 @@ export declare class CoreRoute {
      *   // Handle delete item logic
      * });
      */
-    delete(routePattern: string, ...callback: CoreRouteRequestHandler[]): void;
+    delete(routePattern: string, ...callbacks: CoreRouteRequestHandler[]): void;
     /**
      * Defines one or more sequential handler functions for handling PATCH requests to a specific route.<br>
      * Supports multiple sequential guards and controllers; see {@link CoreRoute.get} for multi-handler usage examples.<br>
@@ -253,7 +267,7 @@ export declare class CoreRoute {
      *   // Handle partial update item logic
      * });
      */
-    patch(routePattern: string, ...callback: CoreRouteRequestHandler[]): void;
+    patch(routePattern: string, ...callbacks: CoreRouteRequestHandler[]): void;
     /**
      * Defines one or more sequential handler functions for handling requests for ALL HTTP methods to a specific route.<br>
      * Supports multiple sequential guards and controllers; see {@link CoreRoute.get} for multi-handler usage examples.<br>
@@ -265,7 +279,22 @@ export declare class CoreRoute {
      *   // Handle request for any HTTP method to /api/items
      * });
      */
-    all(routePattern: string, ...callback: CoreRouteRequestHandler[]): void;
+    all(routePattern: string, ...callbacks: CoreRouteRequestHandler[]): void;
+    /**
+     * Registers a group of routes sharing a common URL prefix and optional sequential guards.
+     * Groups can be nested; prefixes and guards are automatically inherited in order.
+     *
+     * @public
+     * @param {string} prefix The base URL prefix applied to all routes in the group.
+     * @param {...Array<CoreRouteRequestHandler | ((group: RouteGroup) => void)>} guardsAndSetup
+     *        Optional shared guard handlers followed by the setup callback receiving the group proxy.
+     * @example
+     * router.group('/api/admin', verifyToken, isAdmin, (admin) => {
+     *   admin.get('/users', listUsers);         // GET /api/admin/users
+     *   admin.delete('/users/:id', deleteUser); // DELETE /api/admin/users/:id
+     * });
+     */
+    group(prefix: string, ...guardsAndSetup: [...CoreRouteRequestHandler[], (group: RouteGroup) => void]): void;
     /**
      * Enables serving static files from a specified folder.<br>
      * When enabled, if a requested path does not match any defined API routes,<br>

@@ -292,13 +292,13 @@ export class CoreRoute {
      *   res.status(200).json({ message: `Item ${req.params.id} updated` });
      * });
      */
-    put(routePattern: string, ...callback : CoreRouteRequestHandler[]) {
+    put(routePattern: string, ...callbacks : CoreRouteRequestHandler[]) {
         const { regex, paramNames } = this.#pathToRegex(routePattern);
         this.#puts.push({
             routePattern: routePattern,
             regex: regex,
             paramNames: paramNames,
-            handler: this.#composeHandlers(callback)
+            handler: this.#composeHandlers(callbacks)
         });
     } 
 
@@ -313,13 +313,13 @@ export class CoreRoute {
      *   // Handle create item logic
      * });
      */
-    post(routePattern: string, ...callback : CoreRouteRequestHandler[]) {
+    post(routePattern: string, ...callbacks : CoreRouteRequestHandler[]) {
         const { regex, paramNames } = this.#pathToRegex(routePattern);
         this.#posts.push({
             routePattern: routePattern,
             regex: regex,
             paramNames: paramNames,
-            handler: this.#composeHandlers(callback)
+            handler: this.#composeHandlers(callbacks)
         });
     } 
 
@@ -334,13 +334,13 @@ export class CoreRoute {
      *   // Handle delete item logic
      * });
      */
-    delete(routePattern: string, ...callback : CoreRouteRequestHandler[]) {
+    delete(routePattern: string, ...callbacks : CoreRouteRequestHandler[]) {
         const { regex, paramNames } = this.#pathToRegex(routePattern);
         this.#deletes.push({
             routePattern: routePattern,
             regex: regex,
             paramNames: paramNames,
-            handler: this.#composeHandlers(callback)
+            handler: this.#composeHandlers(callbacks)
         });
     } 
 
@@ -355,13 +355,13 @@ export class CoreRoute {
      *   // Handle partial update item logic
      * });
      */
-    patch(routePattern: string, ...callback : CoreRouteRequestHandler[]) {
+    patch(routePattern: string, ...callbacks : CoreRouteRequestHandler[]) {
         const { regex, paramNames } = this.#pathToRegex(routePattern);
         this.#patchs.push({
             routePattern: routePattern,
             regex: regex,
             paramNames: paramNames,
-            handler: this.#composeHandlers(callback)
+            handler: this.#composeHandlers(callbacks)
         });
     } 
 
@@ -376,12 +376,12 @@ export class CoreRoute {
      *   // Handle request for any HTTP method to /api/items
      * });
      */
-    all(routePattern: string, ...callback : CoreRouteRequestHandler[]) {
-        this.get(routePattern, ...callback);
-        this.put(routePattern, ...callback);
-        this.post(routePattern, ...callback);
-        this.delete(routePattern, ...callback);
-        this.patch(routePattern, ...callback);
+    all(routePattern: string, ...callbacks : CoreRouteRequestHandler[]) {
+        this.get(routePattern, ...callbacks);
+        this.put(routePattern, ...callbacks);
+        this.post(routePattern, ...callbacks);
+        this.delete(routePattern, ...callbacks);
+        this.patch(routePattern, ...callbacks);
     }
 
     /**
@@ -473,7 +473,6 @@ export class CoreRoute {
      *                                 This is used only when the second argument is HTTPS options.
      * @returns {void}
      * @example
-     * ```typescript
      * // Start HTTP server with a callback
      * router.listen(3000, () => {
      *   console.log('HTTP server listening on port 3000');
@@ -491,7 +490,6 @@ export class CoreRoute {
      * // Start HTTPS server with options but without a callback
      * const httpsOptionsNoCallback = { ... };
      * router.listen(8443, httpsOptionsNoCallback);
-     * ```
      */
     listen(port: number, optionsOrCallback?: https.ServerOptions | (() => void), callback?: () => void): void {
         let server: http.Server | https.Server;
@@ -541,9 +539,7 @@ export class CoreRoute {
      * for example during testing or when the application needs to exit.
      *
      * @example
-     * ```typescript
      * coreRoute.close(); // Stop the server
-     * ```
      */
     close(){
         this.#serverInstance?.close();
@@ -615,8 +611,9 @@ export class CoreRoute {
                     totalBytes += buffer.length;
 
                     if (totalBytes > maxBytes) {
-                        req.destroy();
+                        res.set('Connection', 'close');
                         res.status(413).json({ error: 'Payload Too Large' });
+                        req.resume(); // Draine et ignore le reste du flux sans couper le socket
                         return false;
                     }
 
@@ -789,8 +786,8 @@ export class CoreRoute {
     #staticHandler(req: http.IncomingMessage, res: http.ServerResponse) {
         let pathname: string;
         try {
-            const parsedUrl = new URL(req.url || '/', 'http://localhost');
-            pathname = decodeURIComponent(parsedUrl.pathname);
+            const pathWithoutQuery = (req.url || '/').split('?')[0];
+            pathname = decodeURIComponent(pathWithoutQuery);
         } catch {
             this.#errorHandler(res, 400, "Bad Request");
             return;

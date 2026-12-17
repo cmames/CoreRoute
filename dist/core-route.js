@@ -141,13 +141,13 @@ export class CoreRoute {
      *   res.status(200).json({ message: `Item ${req.params.id} updated` });
      * });
      */
-    put(routePattern, ...callback) {
+    put(routePattern, ...callbacks) {
         const { regex, paramNames } = this.#pathToRegex(routePattern);
         this.#puts.push({
             routePattern: routePattern,
             regex: regex,
             paramNames: paramNames,
-            handler: this.#composeHandlers(callback)
+            handler: this.#composeHandlers(callbacks)
         });
     }
     /**
@@ -161,13 +161,13 @@ export class CoreRoute {
      *   // Handle create item logic
      * });
      */
-    post(routePattern, ...callback) {
+    post(routePattern, ...callbacks) {
         const { regex, paramNames } = this.#pathToRegex(routePattern);
         this.#posts.push({
             routePattern: routePattern,
             regex: regex,
             paramNames: paramNames,
-            handler: this.#composeHandlers(callback)
+            handler: this.#composeHandlers(callbacks)
         });
     }
     /**
@@ -181,13 +181,13 @@ export class CoreRoute {
      *   // Handle delete item logic
      * });
      */
-    delete(routePattern, ...callback) {
+    delete(routePattern, ...callbacks) {
         const { regex, paramNames } = this.#pathToRegex(routePattern);
         this.#deletes.push({
             routePattern: routePattern,
             regex: regex,
             paramNames: paramNames,
-            handler: this.#composeHandlers(callback)
+            handler: this.#composeHandlers(callbacks)
         });
     }
     /**
@@ -201,13 +201,13 @@ export class CoreRoute {
      *   // Handle partial update item logic
      * });
      */
-    patch(routePattern, ...callback) {
+    patch(routePattern, ...callbacks) {
         const { regex, paramNames } = this.#pathToRegex(routePattern);
         this.#patchs.push({
             routePattern: routePattern,
             regex: regex,
             paramNames: paramNames,
-            handler: this.#composeHandlers(callback)
+            handler: this.#composeHandlers(callbacks)
         });
     }
     /**
@@ -221,12 +221,50 @@ export class CoreRoute {
      *   // Handle request for any HTTP method to /api/items
      * });
      */
-    all(routePattern, ...callback) {
-        this.get(routePattern, ...callback);
-        this.put(routePattern, ...callback);
-        this.post(routePattern, ...callback);
-        this.delete(routePattern, ...callback);
-        this.patch(routePattern, ...callback);
+    all(routePattern, ...callbacks) {
+        this.get(routePattern, ...callbacks);
+        this.put(routePattern, ...callbacks);
+        this.post(routePattern, ...callbacks);
+        this.delete(routePattern, ...callbacks);
+        this.patch(routePattern, ...callbacks);
+    }
+    /**
+     * Registers a group of routes sharing a common URL prefix and optional sequential guards.
+     * Groups can be nested; prefixes and guards are automatically inherited in order.
+     *
+     * @public
+     * @param {string} prefix The base URL prefix applied to all routes in the group.
+     * @param {...Array<CoreRouteRequestHandler | ((group: RouteGroup) => void)>} guardsAndSetup
+     *        Optional shared guard handlers followed by the setup callback receiving the group proxy.
+     * @example
+     * router.group('/api/admin', verifyToken, isAdmin, (admin) => {
+     *   admin.get('/users', listUsers);         // GET /api/admin/users
+     *   admin.delete('/users/:id', deleteUser); // DELETE /api/admin/users/:id
+     * });
+     */
+    group(prefix, ...guardsAndSetup) {
+        if (guardsAndSetup.length === 0) {
+            throw new Error('CoreRoute: group() requires a setup callback function.');
+        }
+        const setup = guardsAndSetup[guardsAndSetup.length - 1];
+        if (typeof setup !== 'function') {
+            throw new Error('CoreRoute: The last argument of group() must be a setup callback function.');
+        }
+        const sharedGuards = guardsAndSetup.slice(0, -1);
+        const groupProxy = {
+            get: (routePattern, ...callbacks) => this.get(this.#joinPaths(prefix, routePattern), ...sharedGuards, ...callbacks),
+            put: (routePattern, ...callbacks) => this.put(this.#joinPaths(prefix, routePattern), ...sharedGuards, ...callbacks),
+            post: (routePattern, ...callbacks) => this.post(this.#joinPaths(prefix, routePattern), ...sharedGuards, ...callbacks),
+            delete: (routePattern, ...callbacks) => this.delete(this.#joinPaths(prefix, routePattern), ...sharedGuards, ...callbacks),
+            patch: (routePattern, ...callbacks) => this.patch(this.#joinPaths(prefix, routePattern), ...sharedGuards, ...callbacks),
+            all: (routePattern, ...callbacks) => this.all(this.#joinPaths(prefix, routePattern), ...sharedGuards, ...callbacks),
+            group: (subPrefix, ...subGuardsAndSetup) => {
+                const subSetup = subGuardsAndSetup[subGuardsAndSetup.length - 1];
+                const subGuards = subGuardsAndSetup.slice(0, -1);
+                this.group(this.#joinPaths(prefix, subPrefix), ...sharedGuards, ...subGuards, subSetup);
+            }
+        };
+        setup(groupProxy);
     }
     /**
      * Enables serving static files from a specified folder.<br>
@@ -390,8 +428,9 @@ export class CoreRoute {
                     const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
                     totalBytes += buffer.length;
                     if (totalBytes > maxBytes) {
-                        req.destroy();
+                        res.set('Connection', 'close');
                         res.status(413).json({ error: 'Payload Too Large' });
+                        req.resume(); // Draine et ignore le reste du flux sans couper le socket
                         return false;
                     }
                     chunks.push(buffer);
@@ -417,6 +456,29 @@ export class CoreRoute {
                 return false;
             }
         };
+    }
+    /**
+     * Normalizes and joins a route prefix with a sub-route pattern.
+     * Avoids duplicate or trailing slashes while preserving a leading slash.
+     *
+     * @private
+     * @param {string} prefix The group base path prefix.
+     * @param {string} routePattern The relative route pattern inside the group.
+     * @returns {string} The normalized full route path.
+     */
+    #joinPaths(prefix, routePattern) {
+        const cleanPrefix = prefix.trim().replace(/^\/+|\/+$/g, '');
+        const cleanRoute = routePattern.trim().replace(/^\/+|\/+$/g, '');
+        if (!cleanPrefix && !cleanRoute) {
+            return '/';
+        }
+        if (!cleanPrefix) {
+            return `/${cleanRoute}`;
+        }
+        if (!cleanRoute) {
+            return `/${cleanPrefix}`;
+        }
+        return `/${cleanPrefix}/${cleanRoute}`;
     }
     /**
      * Type predicate to check if the result is a Promise-like object (Thenable).
@@ -544,8 +606,8 @@ export class CoreRoute {
     #staticHandler(req, res) {
         let pathname;
         try {
-            const parsedUrl = new URL(req.url || '/', 'http://localhost');
-            pathname = decodeURIComponent(parsedUrl.pathname);
+            const pathWithoutQuery = (req.url || '/').split('?')[0];
+            pathname = decodeURIComponent(pathWithoutQuery);
         }
         catch {
             this.#errorHandler(res, 400, "Bad Request");
@@ -557,12 +619,10 @@ export class CoreRoute {
         }
         const resolvedRoot = path.resolve(this.#staticFolder);
         const resolvedPath = path.resolve(resolvedRoot, `.${pathname}`);
-        // Enforce strict containment inside the static root folder
         if (resolvedPath !== resolvedRoot && !resolvedPath.startsWith(resolvedRoot + path.sep)) {
             this.#errorHandler(res, 403, "Forbidden");
             return;
         }
-        // Block any path segment starting with a dot (e.g. .env, .htaccess, .git/config)
         const relativePath = path.relative(resolvedRoot, resolvedPath);
         const hasHiddenSegment = relativePath.split(path.sep).some(segment => segment.startsWith('.'));
         if (hasHiddenSegment) {
@@ -570,11 +630,15 @@ export class CoreRoute {
             return;
         }
         fs.stat(resolvedPath, (statErr, stats) => {
-            if (!statErr && stats.isDirectory()) {
+            if (statErr) {
+                this.#handleNotFound(req, res);
+                return;
+            }
+            if (stats.isDirectory()) {
                 const indexPath = path.join(resolvedPath, 'index.html');
-                fs.access(indexPath, fs.constants.R_OK, (indexAccessErr) => {
-                    if (!indexAccessErr) {
-                        this.#serveFile(indexPath, req, res);
+                fs.stat(indexPath, (indexStatErr, indexStats) => {
+                    if (!indexStatErr && indexStats.isFile()) {
+                        this.#serveFile(indexPath, indexStats, req, res);
                     }
                     else {
                         this.#handleNotFound(req, res);
@@ -582,39 +646,61 @@ export class CoreRoute {
                 });
             }
             else {
-                this.#serveFile(resolvedPath, req, res);
+                this.#serveFile(resolvedPath, stats, req, res);
             }
         });
     }
     /**
-     * Streams a validated static file to the HTTP response.<br>
-     * If the file is found, it is streamed to the response. If not found, a 404 error is sent.<br>
+     * Streams a validated static file to the HTTP response with conditional cache headers.<br>
+     * Computes a weak `ETag` and `Last-Modified` header from file metadata and responds with
+     * `304 Not Modified` without opening a read stream when the client cache is still valid.<br>
      *<br>
      * @private
      * @param {string} filePath The validated absolute path to the file.
+     * @param {fs.Stats} stats File statistics retrieved via `fs.stat`.
      * @param {http.IncomingMessage} req The incoming HTTP request object.
      * @param {http.ServerResponse} res The HTTP server response object.
      */
-    #serveFile(filePath, req, res) {
+    #serveFile(filePath, stats, req, res) {
         fs.access(filePath, fs.constants.R_OK, (accessErr) => {
-            if (!accessErr) {
-                const mimeType = MimeTypes.getType(filePath);
-                res.writeHead(200, { "Content-Type": mimeType });
-                const stream = fs.createReadStream(filePath);
-                stream.on('error', (err) => {
-                    console.error('CoreRoute - Static file stream error:', err);
-                    if (!res.headersSent) {
-                        this.#errorHandler(res, 500, "Internal Server Error");
-                    }
-                    else {
-                        res.destroy();
-                    }
-                });
-                stream.pipe(res);
-            }
-            else {
+            if (accessErr) {
                 this.#handleNotFound(req, res);
+                return;
             }
+            const etag = `W/"${stats.size.toString(16)}-${Math.floor(stats.mtimeMs).toString(16)}"`;
+            const lastModified = stats.mtime.toUTCString();
+            const ifNoneMatch = req.headers['if-none-match'];
+            const ifModifiedSince = req.headers['if-modified-since'];
+            // Check ETag first (RFC 9110 takes precedence over If-Modified-Since)
+            const etagMatches = ifNoneMatch !== undefined && ifNoneMatch.split(',').map(v => v.trim()).includes(etag);
+            const notModifiedSince = ifNoneMatch === undefined
+                && ifModifiedSince !== undefined
+                && Date.parse(ifModifiedSince) >= Math.floor(stats.mtimeMs / 1000) * 1000;
+            if (etagMatches || notModifiedSince) {
+                res.writeHead(304, {
+                    'ETag': etag,
+                    'Last-Modified': lastModified
+                });
+                res.end();
+                return;
+            }
+            const mimeType = MimeTypes.getType(filePath);
+            res.writeHead(200, {
+                'Content-Type': mimeType,
+                'ETag': etag,
+                'Last-Modified': lastModified
+            });
+            const stream = fs.createReadStream(filePath);
+            stream.on('error', (err) => {
+                console.error('CoreRoute - Static file stream error:', err);
+                if (!res.headersSent) {
+                    this.#errorHandler(res, 500, "Internal Server Error");
+                }
+                else {
+                    res.destroy();
+                }
+            });
+            stream.pipe(res);
         });
     }
     /**

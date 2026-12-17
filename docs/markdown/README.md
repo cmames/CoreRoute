@@ -224,7 +224,7 @@ You can then modify the source code, **ensuring you run linting and tests after 
 
 ## Documentation
 
-For detailed API documentation, please refer to the generated documentation in the [**docs**](./docs/markdown/) folder of this npm package after installation. You can find information about all classes, methods, and types available in CoreRoute within the documentation.
+For detailed API documentation, please refer to the generated documentation in the `docs/markdown/` folder of this npm package after installation. You can find information about all classes, methods, and types available in CoreRoute within the documentation.
 
 ## License
 
