@@ -21,4 +21,5 @@ export { MimeTypes } from './mime-type.js';
 
 export { Route } from './core-route.js';
 export type { CoreRouteRequestHandler } from './core-route.js';
+export type { JsonBodyOptions } from './core-route.js';
 export type { MimeTypeMap } from './mime-type.js';

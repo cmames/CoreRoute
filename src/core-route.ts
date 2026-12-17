@@ -49,6 +49,14 @@ declare module 'http' {
         query: Record<string, string | string[]>;
 
         /**
+         * Optional parsed request body populated by body-parsing guards such as `CoreRoute.parseJson()`.
+         *
+         * @property [body]
+         * @type {unknown}
+         */
+        body?: unknown;
+
+        /**
          * Optional object used by guards or middlewares to attach request-scoped data
          * (such as a decoded JWT payload or authenticated user details) for downstream handlers.
          *
@@ -106,6 +114,17 @@ export type CoreRouteRequestHandler = (
     res: CoreRouteResponse
 ) => void | boolean | Promise<void | boolean>;
 
+/**
+ * Options for configuring the {@link CoreRoute.parseJson} middleware guard.
+ * @interface
+ */
+export interface JsonBodyOptions {
+    /**
+     * Maximum allowed request body size in bytes.
+     * Defaults to 1,048,576 bytes (1 MiB).
+     */
+    maxBytes?: number;
+}
 
 /**
  * @author Mames Christophe
@@ -343,7 +362,7 @@ export class CoreRoute {
      * @example
      * coreroute.serveStaticFiles('./public'); // Serve static files from the 'public' directory
      */
-     serveStaticFiles(folder: string) { 
+    serveStaticFiles(folder: string) { 
         this.#staticFolder = folder;
         this.#isStaticServingEnabled = true;
     }
@@ -443,6 +462,68 @@ export class CoreRoute {
     }
 
     /**
+     * Creates a sequential guard handler that reads and parses a JSON request body into `req.body`.
+     * Verifies the `Content-Type` header includes `application/json`, enforces a configurable size limit,
+     * and responds with `413 Payload Too Large` or `400 Bad Request` on invalid input.
+     *
+     * @param {JsonBodyOptions} [options] Configuration options for JSON parsing.
+     * @returns {CoreRouteRequestHandler} A guard handler suitable for route definitions.
+     * @example
+     * router.post('/api/users', CoreRoute.parseJson({ maxBytes: 512 * 1024 }), (req, res) => {
+     *   res.status(201).json({ received: req.body });
+     * });
+     */
+    static parseJson(options: JsonBodyOptions = {}): CoreRouteRequestHandler {
+        const maxBytes = options.maxBytes ?? 1_048_576;
+
+        return async (req: http.IncomingMessage, res: CoreRouteResponse): Promise<boolean> => {
+            const contentType = req.headers['content-type'] ?? '';
+            if (!contentType.toLowerCase().includes('application/json')) {
+                res.status(415).json({ error: 'Unsupported Media Type: expected application/json' });
+                return false;
+            }
+
+            const chunks: Buffer[] = [];
+            let totalBytes = 0;
+
+            try {
+                for await (const chunk of req) {
+                    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+                    totalBytes += buffer.length;
+
+                    if (totalBytes > maxBytes) {
+                        req.destroy();
+                        res.status(413).json({ error: 'Payload Too Large' });
+                        return false;
+                    }
+
+                    chunks.push(buffer);
+                }
+            } catch {
+                if (!res.headersSent) {
+                    res.status(400).json({ error: 'Bad Request: failed to read request body' });
+                }
+                return false;
+            }
+
+            if (totalBytes === 0) {
+                req.body = undefined;
+                return true;
+            }
+
+            try {
+                const rawBody = Buffer.concat(chunks).toString('utf8');
+                req.body = JSON.parse(rawBody);
+                return true;
+            } catch {
+                res.status(400).json({ error: 'Bad Request: invalid JSON payload' });
+                return false;
+            }
+        };
+    }
+
+
+    /**
      * Type predicate to check if the result is a Promise-like object (Thenable).
      *
      * @private
@@ -500,7 +581,7 @@ export class CoreRoute {
                         }
                     }
                     req.params = params;
-                    
+
                     const query: Record<string, string | string[]> = {};
                     for (const [key, value] of url.searchParams.entries()) {
                         const existing = query[key];
