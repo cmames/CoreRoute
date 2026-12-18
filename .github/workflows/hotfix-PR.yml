@@ -51,7 +51,7 @@ jobs:
 
       - name: Créer une Pull Request vers Main (si version a changé)
         if: steps.determine_version_change.outputs.VERSION_CHANGED == 'true'
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
