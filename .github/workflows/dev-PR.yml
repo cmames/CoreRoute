@@ -1,4 +1,4 @@
-name: Dev to Main PR Workflow - Création de Pull Request Conditionnelle
+name: Dev to Main PR
 
 on:
   push:

@@ -1,4 +1,4 @@
-name: Hotfix Workflow - Création de Pull Request Conditionnelle
+name: Hotfix to main PR
 
 on:
   push:

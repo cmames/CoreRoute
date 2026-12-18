@@ -21,6 +21,7 @@ Written entirely in TypeScript for native ESM, CoreRoute provides an intuitive A
 * [Usage](#usage)
   * [TypeScript Example](#typescript-example)
   * [JavaScript Example](#javascript-example)
+* [Examples](#examples)
 * [For Developers - Building from Source](#for-developers---building-from-source)
 * [Documentation](#documentation)
 * [Maintenance](#maintenance)
@@ -28,6 +29,8 @@ Written entirely in TypeScript for native ESM, CoreRoute provides an intuitive A
 * [Author](#author)
 
 ## Features
+
+[back](#table-of-contents)
 
 * **Simplified and Intuitive Routing:**
   * Define routes for all standard HTTP methods: `get`, `post`, `put`, `delete`, `patch`, and `all`.
@@ -61,6 +64,8 @@ Written entirely in TypeScript for native ESM, CoreRoute provides an intuitive A
 
 ## Installation
 
+[back](#table-of-contents)
+
 Install CoreRoute using npm:
 
 ```bash
@@ -68,6 +73,8 @@ npm install coreroute
 ```
 
 ## Usage
+
+[back](#table-of-contents)
 
 Getting started with CoreRoute is simple. Here's a basic example demonstrating how to create a router, define static file serving, handle a basic route, define a dynamic route with parameters, and gracefully close the server.
 
@@ -170,7 +177,29 @@ router.listen(3000, () => {
 });
 ```
 
+## Examples
+
+[back](#table-of-contents)
+
+Ready-to-run examples are available in the [`examples/`](./examples/) directory. Each example includes a minimal interactive web page to send requests and inspect responses directly in your browser.
+
+* **[01 — Simple REST API](./examples/01-simple-api/):** In-memory CRUD API using `GET`, `POST`, `DELETE`, `CoreRoute.parseJson()`, dynamic route parameters (`req.params`), and global `onError`/`onNotFound` hooks.
+* **[02 — Static Files, Caching & Redirects](./examples/02-static-cache/):** Static asset serving with conditional caching (`ETag`, `Last-Modified`, `304 Not Modified`), `301` redirect handling, and dotfile blocking (`403`).
+* **[03 — Zero-Dependency Auth with `node:crypto`](./examples/03-auth-crypto/):** HMAC-SHA256 token signing and constant-time verification (`crypto.timingSafeEqual`) using only Node.js built-in modules.
+* **[04 — JWT Auth & Admin Route Group](./examples/04-auth-jwt-group/):** Standard JWT authentication with `jsonwebtoken`, chained sequential guards (`requireJwt`, `requireAdmin`), and `router.group('/api/admin', ...)`.
+
+To run any example:
+
+```bash
+cd examples/01-simple-api
+npm install
+npm start # or node server.js
+```
+Then open `http://localhost:3000` in your browser.
+
 ## For Developers - Building from Source
+
+[back](#table-of-contents)
 
 **Warning: These instructions are primarily for developers who wish to contribute to CoreRoute or modify the library's source code. If you simply want to use CoreRoute in your project, please refer to the [Installation](#installation) section above to install the published package from npm.**
 
@@ -223,6 +252,8 @@ You can then modify the source code, **ensuring you run linting and tests after 
 
 ## Documentation
 
+[back](#table-of-contents)
+
 For detailed API documentation, please refer to the generated documentation in the [**docs**](./docs/markdown/) folder of this npm package after installation. You can find information about all classes, methods, and types available in CoreRoute within the documentation.
 
 ## Maintenance
@@ -232,6 +263,8 @@ For detailed API documentation, please refer to the generated documentation in t
 CoreRoute is intentionally minimal and zero-dependency. Infrequent commits reflect stability rather than abandonment: compatibility with Node.js LTS releases and `devDependencies` updates are checked automatically via CI, and issues or pull requests are actively reviewed.
 
 ## License
+
+[back](#table-of-contents)
 
 This project is licensed under the [GPL-3.0-or-later License](https://spdx.org/licenses/GPL-3.0-or-later.html) - see the [LICENSE](./LICENSE) file for details.
 

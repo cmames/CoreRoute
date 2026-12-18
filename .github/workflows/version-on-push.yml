@@ -1,4 +1,4 @@
-name: Création de Tag et Publication NPM au Tag
+name: TaG and NPM publish
 
 on:
   push:

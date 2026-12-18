@@ -1,4 +1,4 @@
-name: Scheduled CI Compatibility Check
+name: CI Compatibility Check
 
 on:
   schedule:
