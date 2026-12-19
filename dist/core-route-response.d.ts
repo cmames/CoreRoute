@@ -38,15 +38,16 @@ export declare class CoreRouteResponse {
      */
     type(type: string): this;
     /**
-     * Sends a JSON response. Automatically sets the Content-Type header to 'application/json'.
+     * Sends a JSON response. Automatically sets the Content-Type header to 'application/json'
+     * if it has not already been set.
      * @param {T} data The data object to be sent as a JSON response.
      * @returns {void}
      */
     json<T>(data: T): void;
     /**
      * Sends a generic response with a flexible data type.
-     * The method determines the appropriate 'Content-Type' header based on the
-     * data type and, for file buffers, its magic number.
+     * Determines the appropriate 'Content-Type' header based on the data type
+     * (and magic number for buffers) only if no Content-Type header is already set.
      * @param {object | Buffer | string} data The data to be sent. Can be a string, Buffer, or an object.
      * @returns {void}
      */

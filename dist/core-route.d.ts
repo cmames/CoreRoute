@@ -160,7 +160,7 @@ export declare class CoreRoute {
      * @returns {Object} An object containing the configured CORS headers.
      */
     getCors(): {
-        [x: string]: string | string[];
+        [key: string]: string | string[];
     };
     /**
      * Sets a new CORS header configuration.

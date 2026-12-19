@@ -8,13 +8,15 @@
 ![GitHub License](https://img.shields.io/github/license/cmames/coreroute)
 ![GitHub last commit](https://img.shields.io/github/last-commit/cmames/coreroute)
 
-![GitHub top language](https://img.shields.io/github/languages/top/cmames/coreroute)
-![GitHub code size in bytes](https://img.shields.io/github/languages/code-size/cmames/coreroute)
+![CI Status](https://github.com/cmames/CoreRoute/actions/workflows/ci-schedule.yml/badge.svg)
 ![Socket Badge](https://badge.socket.dev/npm/package/coreroute/latest)
 
-CoreRoute is a zero-dependency HTTP and HTTPS router for Node.js applications. Designed for projects, microservices, and prototypes that need clean routing, sequential route guards, native JSON body parsing, route grouping, and static file serving without the overhead of heavy frameworks.
+![GitHub top language](https://img.shields.io/github/languages/top/cmames/coreroute)
+![GitHub code size in bytes](https://img.shields.io/github/languages/code-size/cmames/coreroute)
 
-Written entirely in TypeScript for native ESM, CoreRoute provides an intuitive API for all standard HTTP methods, dynamic URL parameters, automatic query string parsing, chainable responses with MIME detection, global error hooks, CORS configuration, and graceful server shutdown.
+CoreRoute is a zero-dependency HTTP and HTTPS router for Node.js applications. Designed for projects, microservices, and prototypes that need clean routing, sequential route guards, and static file serving without the overhead of heavy frameworks.
+
+Written entirely in TypeScript for native ESM, CoreRoute provides an intuitive API for all standard HTTP methods, dynamic URL parameters, chainable responses with automatic MIME detection, CORS configuration, and graceful server shutdown.
 
 ## Table of Contents
 
@@ -23,8 +25,10 @@ Written entirely in TypeScript for native ESM, CoreRoute provides an intuitive A
 * [Usage](#usage)
   * [TypeScript Example](#typescript-example)
   * [JavaScript Example](#javascript-example)
+* [Examples](#examples)
 * [For Developers - Building from Source](#for-developers---building-from-source)
 * [Documentation](#documentation)
+* [Maintenance](#maintenance)
 * [License](#license)
 * [Author](#author)
 
@@ -36,37 +40,24 @@ Written entirely in TypeScript for native ESM, CoreRoute provides an intuitive A
   * Define routes for all standard HTTP methods: `get`, `post`, `put`, `delete`, `patch`, and `all`.
   * Clean, zero-dependency implementation built directly on Node.js native `http` and `https` modules.
 
-* **Route Grouping (`group`):**
-  * Group related routes under a shared URL prefix with normalized slashes (`router.group('/api/admin', verifyToken, (admin) => { ... })`).
-  * Apply common sequential guards across all routes in a group, with full support for nested groups.
-
 * **Sequential Route Handlers and Guards:**
   * Pass multiple sequential handler functions to any route (e.g., authentication guards before the final controller).
   * Attach request-scoped data (such as decoded JWT claims) to `req.payload` for downstream handlers.
   * Execution stops automatically if a guard ends the response or returns `false`.
-
-* **Native JSON Body Parsing (`CoreRoute.parseJson`):**
-  * Built-in static guard middleware that parses `application/json` request bodies into `req.body`.
-  * Enforces a configurable size limit (`maxBytes`, defaulting to 1 MiB) and returns `415 Unsupported Media Type`, `400 Bad Request`, or `413 Payload Too Large` on invalid input.
 
 * **Dynamic Route Parameters and Query Strings:**
   * Define named segments in URL patterns (e.g., `/products/:productId`, `/blog/:category/:postId`) and read them via `req.params`.
   * Access parsed URL query parameters directly via `req.query` (repeated keys are automatically grouped into string arrays).
 
 * **Chainable Response Wrapper (`CoreRouteResponse`):**
-  * Express-like response helpers including `res.status()`, `res.set()`, `res.type()`, `res.json()`, `res.send()`, `res.redirect()`, and `res.end()`.
+  * Express-like response helpers including `res.status()`, `res.set()`, `res.type()`, `res.json()`, `res.send()`, and `res.end()`.
   * Automatic `Content-Type` inference for strings, JSON objects, and binary `Buffer` payloads using magic number detection.
 
-* **Global Hooks (`onError` and `onNotFound`):**
-  * Register a custom `router.onError((err, req, res) => ...)` hook for uncaught synchronous and asynchronous exceptions.
-  * Register a custom `router.onNotFound((req, res) => ...)` hook for unmatched routes and missing static files.
-  * Safe fallback behavior that logs internal exceptions server-side without leaking stack traces or internal details to clients.
-
-* **Hardened Static File Serving and Conditional Caching:**
+* **Hardened Static File Serving and Request Handling:**
   * Serve static assets from a local directory with a single call (`router.serveStaticFiles('./public')`).
   * Automatic `index.html` resolution for directories and MIME type mapping.
-  * Weak `ETag` and `Last-Modified` header generation with `304 Not Modified` responses when `If-None-Match` or `If-Modified-Since` matches (RFC 9110).
-  * Built-in protection against directory traversal attacks (`../`, `%2e%2e/`), null bytes (`%00`), malformed URLs, and hidden dotfiles (such as `.env` or `.htaccess`).
+  * Built-in protection against directory traversal attacks (`../`), null bytes, malformed URLs, and hidden dotfiles (such as `.env` or `.htaccess`).
+  * Safe error handling that logs internal exceptions server-side without leaking stack traces or internal details to clients.
 
 * **Built-in CORS and HTTPS Support:**
   * Sensible default CORS headers customizable globally via `setCors()` and inspectable via `getCors()`.
@@ -91,37 +82,21 @@ npm install coreroute
 
 Getting started with CoreRoute is simple. Here's a basic example demonstrating how to create a router, define static file serving, handle a basic route, define a dynamic route with parameters, and gracefully close the server.
 
-**Note:** For static file serving to work, you need to create a `public` folder in your project root and place your static files inside it.
+**Note:** For static file serving to work, you need to create a 'public' folder in your project root and place your static files inside it.
 
 ### TypeScript Example
 
-[back](#table-of-contents)
-
 ```typescript
-import { CoreRoute, CoreRouteRequestHandler, RouteGroup } from 'coreroute';
+import { CoreRoute, CoreRouteRequestHandler } from 'coreroute';
 
 const router = new CoreRoute();
 
 // Serve static files from the 'public' folder
 router.serveStaticFiles('./public');
 
-// Global error and 404 hooks
-router.onError((err, _req, res) => {
-    console.error(err);
-    res.status(500).json({ error: 'Internal Server Error' });
-});
-
-router.onNotFound((req, res) => {
-    res.status(404).json({ error: `Route ${req.url} not found` });
-});
-
-// Basic route and redirect
-router.get('/', (_req, res) => {
+// Basic route
+router.get('/', (req, res) => {
     res.status(200).send('Welcome to CoreRoute!');
-});
-
-router.get('/old-home', (_req, res) => {
-    res.redirect('/', 301);
 });
 
 // Dynamic route with URL parameter and query string (e.g., /user/42?fields=email)
@@ -130,11 +105,6 @@ router.get('/user/:id', (req, res) => {
         userId: req.params.id,
         query: req.query
     });
-});
-
-// JSON body parsing with a custom size limit
-router.post('/api/items', CoreRoute.parseJson({ maxBytes: 512 * 1024 }), (req, res) => {
-    res.status(201).json({ received: req.body });
 });
 
 // Guard middleware attaching data to req.payload
@@ -149,15 +119,9 @@ const verifyToken: CoreRouteRequestHandler = (req, res) => {
     return true; // Continues to the next handler
 };
 
-// Grouped routes sharing a prefix and guard middleware
-router.group('/api/admin', verifyToken, (admin: RouteGroup) => {
-    admin.get('/profile', (req, res) => {
-        res.status(200).json({ profile: req.payload });
-    });
-
-    admin.delete('/items/:id', (req, res) => {
-        res.status(200).json({ deleted: req.params.id });
-    });
+// Protected route using sequential handlers
+router.get('/profile', verifyToken, (req, res) => {
+    res.status(200).json({ profile: req.payload });
 });
 
 // Start the HTTP server on port 3000
@@ -173,9 +137,6 @@ process.on('SIGINT', () => {
 ```
 
 ### JavaScript Example
-
-[back](#table-of-contents)
-
 ```javascript
 import { CoreRoute } from 'coreroute';
 
@@ -184,23 +145,9 @@ const router = new CoreRoute();
 // Serve static files from the 'public' folder
 router.serveStaticFiles('./public');
 
-// Global error and 404 hooks
-router.onError((err, _req, res) => {
-    console.error(err);
-    res.status(500).json({ error: 'Internal Server Error' });
-});
-
-router.onNotFound((req, res) => {
-    res.status(404).json({ error: `Route ${req.url} not found` });
-});
-
-// Basic route and redirect
-router.get('/', (_req, res) => {
+// Basic route
+router.get('/', (req, res) => {
     res.status(200).send('Welcome to CoreRoute!');
-});
-
-router.get('/old-home', (_req, res) => {
-    res.redirect('/', 301);
 });
 
 // Dynamic route with URL parameter and query string (e.g., /user/42?fields=email)
@@ -209,11 +156,6 @@ router.get('/user/:id', (req, res) => {
         userId: req.params.id,
         query: req.query
     });
-});
-
-// JSON body parsing with a custom size limit
-router.post('/api/items', CoreRoute.parseJson({ maxBytes: 512 * 1024 }), (req, res) => {
-    res.status(201).json({ received: req.body });
 });
 
 // Guard middleware
@@ -228,15 +170,9 @@ const verifyToken = (req, res) => {
     return true;
 };
 
-// Grouped routes sharing a prefix and guard middleware
-router.group('/api/admin', verifyToken, (admin) => {
-    admin.get('/profile', (req, res) => {
-        res.status(200).json({ profile: req.payload });
-    });
-
-    admin.delete('/items/:id', (req, res) => {
-        res.status(200).json({ deleted: req.params.id });
-    });
+// Protected route using sequential handlers
+router.get('/profile', verifyToken, (req, res) => {
+    res.status(200).json({ profile: req.payload });
 });
 
 // Start the HTTP server on port 3000
@@ -244,6 +180,26 @@ router.listen(3000, () => {
     console.log('Server listening on port 3000');
 });
 ```
+
+## Examples
+
+[back](#table-of-contents)
+
+Ready-to-run examples are available in the [`examples/`](_media/examples) directory. Each example includes a minimal interactive web page to send requests and inspect responses directly in your browser.
+
+* **[01 — Simple REST API](_media/01-simple-api):** In-memory CRUD API using `GET`, `POST`, `DELETE`, `CoreRoute.parseJson()`, dynamic route parameters (`req.params`), and global `onError`/`onNotFound` hooks.
+* **[02 — Static Files, Caching & Redirects](_media/02-static-cache):** Static asset serving with conditional caching (`ETag`, `Last-Modified`, `304 Not Modified`), `301` redirect handling, and dotfile blocking (`403`).
+* **[03 — Zero-Dependency Auth with `node:crypto`](_media/03-auth-crypto):** HMAC-SHA256 token signing and constant-time verification (`crypto.timingSafeEqual`) using only Node.js built-in modules.
+* **[04 — JWT Auth & Admin Route Group](_media/04-auth-jwt-group):** Standard JWT authentication with `jsonwebtoken`, chained sequential guards (`requireJwt`, `requireAdmin`), and `router.group('/api/admin', ...)`.
+
+To run any example:
+
+```bash
+cd examples/01-simple-api
+npm install
+npm start # or node server.js
+```
+Then open `http://localhost:3000` in your browser.
 
 ## For Developers - Building from Source
 
@@ -277,7 +233,7 @@ If you are a developer and want to build CoreRoute from source, follow these ste
     ```
     This command will execute ESLint with the project's configuration.  **The build process also includes linting, ensuring that only code passing ESLint checks is built.**
 
-4.  **Build the TypeScript code:**
+5.  **Build the TypeScript code:**
 
     Once you have passed the linting, you can compile the TypeScript source code into JavaScript. Run the build script defined in `package.json`:
 
@@ -287,23 +243,13 @@ If you are a developer and want to build CoreRoute from source, follow these ste
 
     This command will typically use the TypeScript compiler (`tsc`) to generate the JavaScript files in the `dist` directory.  **Note that the build script typically includes a linting step before compilation.**
 
-5.  **Run the test suite:**
+6.  **Generate documentation (optional):**
 
-    Executes the Jest test suite in native ESM mode:
-
-    ```bash
-    npm run test
-    ```
-
-6.  **Generate documentation:**
-
-    Generates the Markdown (`docs/markdown`) and HTML (`docs/html`) API documentation using TypeDoc:
+    To generate the API documentation in Markdown format, you can use the `docs` script:
 
     ```bash
     npm run docs
     ```
-    You can also run `npm run doc:md` or `npm run doc:html` individually.
-
     This will generate the documentation files in the `docs` directory. Make sure you have the `typedoc` and `typedoc-plugin-markdown` dependencies installed (they are listed in `devDependencies` in `package.json`).
 
 You can then modify the source code, **ensuring you run linting and tests after your changes**, rebuild, and test your changes further.  If you intend to contribute back to the project, please follow the contribution guidelines (if any) outlined in the repository.
@@ -312,7 +258,13 @@ You can then modify the source code, **ensuring you run linting and tests after 
 
 [back](#table-of-contents)
 
-For detailed API documentation, please refer to the generated documentation in the `docs/markdown/` or `docs/html` folders of this npm package after installation. You can find information about all classes, methods, and types available in CoreRoute within the documentation.
+For detailed API documentation, please refer to the generated documentation in the [**docs**](./docs/markdown/) folder of this npm package after installation. You can find information about all classes, methods, and types available in CoreRoute within the documentation.
+
+## Maintenance
+
+[back](#table-of-contents)
+
+CoreRoute is intentionally minimal and zero-dependency. Infrequent commits reflect stability rather than abandonment: compatibility with Node.js LTS releases and `devDependencies` updates are checked automatically via CI, and issues or pull requests are actively reviewed.
 
 ## License
 
@@ -321,7 +273,5 @@ For detailed API documentation, please refer to the generated documentation in t
 This project is licensed under the [GPL-3.0-or-later License](https://spdx.org/licenses/GPL-3.0-or-later.html) - see the [LICENSE](_media/LICENSE) file for details.
 
 ## Author
-
-[back](#table-of-contents)
 
 **Mames Christophe**
