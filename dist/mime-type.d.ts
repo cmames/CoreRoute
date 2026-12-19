@@ -69,10 +69,17 @@ export declare class MimeTypes {
      */
     getMimeType(file: string): string;
     /**
-     * Adds or updates a MIME type for a specific file extension.
-     * This change is global and affects all uses of MimeTypes.getType().
-     * @param extension The file extension (e.g., 'custom').
-     * @param mimeType The MIME type string (e.g., 'application/x-custom').
+     * Adds or updates a MIME type globally for a specific file extension.
+     * Affects all static calls (MimeTypes.getType, MimeTypes.getTypeFromExtension)
+     * as well as newly created instances.
+     * @param {string} extension The file extension (e.g., 'avif' or '.avif').
+     * @param {string} mimeType The MIME type string (e.g., 'image/avif').
+     */
+    static addType(extension: string, mimeType: string): void;
+    /**
+     * Adds or updates a MIME type for this instance only.
+     * @param {string} extension The file extension (e.g., 'custom').
+     * @param {string} mimeType The MIME type string (e.g., 'application/x-custom').
      */
     addType(extension: string, mimeType: string): void;
 }

@@ -62,7 +62,7 @@ export class CoreRoute {
      * @returns {Object} An object containing the configured CORS headers.
      */
     getCors() {
-        return { ...this.#corsOptions }; // Return a copy to prevent external modification
+        return { ...this.#corsOptions };
     }
     /**
      * Sets a new CORS header configuration.
@@ -319,22 +319,19 @@ export class CoreRoute {
         let server;
         let options = undefined;
         let listenCallback = undefined;
-        console.log('Current working directory (CWD) during server start:', process.cwd()); // ✅ Ajout de ce log
+        console.log('Current working directory (CWD) during server start:', process.cwd());
         if (typeof optionsOrCallback === 'function') {
-            // Cas 1: listen(port, callback?) - HTTP avec callback optionnel
             listenCallback = optionsOrCallback;
             console.log("Starting HTTP server...");
             server = http.createServer(this.#dispatch.bind(this));
         }
         else if (typeof optionsOrCallback === 'object' && optionsOrCallback !== null) {
-            // Cas 2: listen(port, options?, callback?) - HTTPS (ou HTTP avec options ?)
             options = optionsOrCallback; // Cast pour le type HTTPS options
             listenCallback = callback;
             server = https.createServer(options, this.#dispatch.bind(this));
             console.log("Starting HTTPS server...");
         }
         else {
-            // Cas 3: listen(port) - HTTP sans callback
             console.log("Starting HTTP server...");
             server = http.createServer(this.#dispatch.bind(this));
         }
@@ -417,6 +414,16 @@ export class CoreRoute {
                 res.status(415).json({ error: 'Unsupported Media Type: expected application/json' });
                 return false;
             }
+            const contentLengthHeader = req.headers['content-length'];
+            if (contentLengthHeader !== undefined) {
+                const declaredLength = Number(contentLengthHeader);
+                if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+                    res.set('Connection', 'close');
+                    res.status(413).json({ error: 'Payload Too Large' });
+                    req.destroy();
+                    return false;
+                }
+            }
             const chunks = [];
             let totalBytes = 0;
             try {
@@ -426,7 +433,7 @@ export class CoreRoute {
                     if (totalBytes > maxBytes) {
                         res.set('Connection', 'close');
                         res.status(413).json({ error: 'Payload Too Large' });
-                        req.resume(); // Draine et ignore le reste du flux sans couper le socket
+                        req.destroy();
                         return false;
                     }
                     chunks.push(buffer);
@@ -499,6 +506,7 @@ export class CoreRoute {
         let routesArray = null;
         switch (req.method) {
             case "GET":
+            case "HEAD":
                 routesArray = this.#gets;
                 break;
             case "PUT":
@@ -514,6 +522,23 @@ export class CoreRoute {
                 routesArray = this.#patchs;
                 break;
             case "OPTIONS": {
+                const requestUrl = req.url || '/';
+                let pathname = '/';
+                try {
+                    pathname = new URL(requestUrl, 'http://localhost').pathname;
+                }
+                catch {
+                    this.#errorHandler(res, 400, "Bad Request");
+                    return;
+                }
+                const allowedMethods = this.#getAllowedMethods(pathname);
+                if (allowedMethods.length > 0) {
+                    allowedMethods.push('OPTIONS');
+                    res.setHeader('Allow', allowedMethods.join(', '));
+                    this.#applyCorsHeaders(res);
+                    this.#errorHandler(res, 405, "Method Not Allowed");
+                    return;
+                }
                 this.#applyCorsHeaders(res);
                 res.writeHead(204);
                 res.end();
@@ -535,10 +560,17 @@ export class CoreRoute {
                 if (routeRegexResult) {
                     const params = {};
                     if (route.paramNames && routeRegexResult.groups) {
-                        for (const paramName of route.paramNames) {
-                            if (routeRegexResult.groups[paramName]) {
-                                params[paramName] = routeRegexResult.groups[paramName];
+                        try {
+                            for (const paramName of route.paramNames) {
+                                const rawValue = routeRegexResult.groups[paramName];
+                                if (rawValue !== undefined) {
+                                    params[paramName] = decodeURIComponent(rawValue);
+                                }
                             }
+                        }
+                        catch {
+                            this.#errorHandler(res, 400, "Bad Request");
+                            return;
                         }
                     }
                     req.params = params;
@@ -667,7 +699,6 @@ export class CoreRoute {
             const lastModified = stats.mtime.toUTCString();
             const ifNoneMatch = req.headers['if-none-match'];
             const ifModifiedSince = req.headers['if-modified-since'];
-            // Check ETag first (RFC 9110 takes precedence over If-Modified-Since)
             const etagMatches = ifNoneMatch !== undefined && ifNoneMatch.split(',').map(v => v.trim()).includes(etag);
             const notModifiedSince = ifNoneMatch === undefined
                 && ifModifiedSince !== undefined
@@ -747,7 +778,7 @@ export class CoreRoute {
             throw new Error('CoreRoute: At least one handler is required for a route.');
         }
         if (handlers.length === 1) {
-            return handlers[0]; // Fast path: zero overhead for standard single-handler routes
+            return handlers[0];
         }
         return async (req, res) => {
             for (const handler of handlers) {
@@ -822,5 +853,32 @@ export class CoreRoute {
         catch (error) {
             this.#handleException(error, req, res, coreRes);
         }
+    }
+    /**
+     * Returns the list of HTTP methods registered for a given pathname.
+     * Automatically includes HEAD when GET is matched, and OPTIONS.
+     *
+     * @private
+     * @param {string} pathname The decoded or raw request pathname.
+     * @returns {string[]} Array of allowed HTTP method names.
+     */
+    #getAllowedMethods(pathname) {
+        const methodMap = [
+            ['GET', this.#gets],
+            ['POST', this.#posts],
+            ['PUT', this.#puts],
+            ['DELETE', this.#deletes],
+            ['PATCH', this.#patchs]
+        ];
+        const allowed = [];
+        for (const [method, routes] of methodMap) {
+            if (routes.some(route => route.regex.test(pathname))) {
+                allowed.push(method);
+                if (method === 'GET') {
+                    allowed.push('HEAD');
+                }
+            }
+        }
+        return allowed;
     }
 }
