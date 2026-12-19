@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>CoreRoute — Static & Cache Example</title>
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+    <h1>CoreRoute — Static & Cache Example</h1>
+
+    <section>
+        <h2>1. Send request</h2>
+        <button onclick="fetchAsset('/style.css')">GET /style.css (200)</button>
+        <button onclick="fetchWithEtag('/style.css')">GET /style.css with If-None-Match (304)</button>
+        <button onclick="fetchAsset('/old-page')">GET /old-page (301 Redirect)</button>
+        <button onclick="fetchAsset('/.env')">GET /.env (403 Blocked)</button>
+    </section>
+
+    <section>
+        <h2>2. Response</h2>
+        <pre id="output">Click a button above to send a request.</pre>
+    </section>
+
+    <script>
+        let lastEtag = '';
+
+        async function showResponse(res, bodyText) {
+            if (res.type === 'opaqueredirect') {
+                document.getElementById('output').textContent =
+                    'HTTP 301/302 (opaqueredirect)\n\n' +
+                    'The browser received a redirect, but the Fetch API hides the status (reports 0) ' +
+                    'and the Location header when using redirect: "manual".\n' +
+                    'Run "curl -i http://localhost:3000/old-page" or check the Network tab in DevTools to inspect the raw 301 response.';
+                return;
+            }
+
+            const etag = res.headers.get('etag') || '(none)';
+            const lastModified = res.headers.get('last-modified') || '(none)';
+            const location = res.headers.get('location') || '(none)';
+
+            if (res.headers.get('etag')) {
+                lastEtag = res.headers.get('etag');
+            }
+
+            document.getElementById('output').textContent =
+                `HTTP ${res.status} ${res.statusText}\n` +
+                `ETag: ${etag}\n` +
+                `Last-Modified: ${lastModified}\n` +
+                `Location: ${location}\n\n` +
+                (bodyText || '(empty body)');
+        }
+
+        async function fetchAsset(path) {
+            const res = await fetch(path, { redirect: 'manual' });
+            const body = await res.text();
+            await showResponse(res, body);
+        }
+
+        async function fetchWithEtag(path) {
+            if (!lastEtag) {
+                document.getElementById('output').textContent =
+                    'Click "GET /style.css (200)" first to capture its ETag.';
+                return;
+            }
+            const res = await fetch(path, {
+                headers: { 'If-None-Match': lastEtag }
+            });
+            const body = await res.text();
+            await showResponse(res, body);
+        }
+    </script>
+</body>
+</html>

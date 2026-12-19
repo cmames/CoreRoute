@@ -74,38 +74,44 @@ export class CoreRouteResponse {
     }
 
     /**
-     * Sends a JSON response. Automatically sets the Content-Type header to 'application/json'.
+     * Sends a JSON response. Automatically sets the Content-Type header to 'application/json'
+     * if it has not already been set.
      * @param {T} data The data object to be sent as a JSON response.
      * @returns {void}
      */
     json<T>(data: T): void {
         const finalStatusCode = this.#statusCode || 200;
         if (!this.#res.headersSent) {
-            this.set('Content-Type', 'application/json');
+            if (!this.#res.getHeader('Content-Type')) {
+                this.set('Content-Type', 'application/json');
+            }
             this.#res.writeHead(finalStatusCode);
         }
         this.#res.end(JSON.stringify(data));
     }
-    
+
     /**
      * Sends a generic response with a flexible data type.
-     * The method determines the appropriate 'Content-Type' header based on the
-     * data type and, for file buffers, its magic number.
+     * Determines the appropriate 'Content-Type' header based on the data type
+     * (and magic number for buffers) only if no Content-Type header is already set.
      * @param {object | Buffer | string} data The data to be sent. Can be a string, Buffer, or an object.
      * @returns {void}
      */
     send(data: object | Buffer | string): void {
         const finalStatusCode = this.#statusCode || 200;
+        const hasContentType = this.#res.getHeader('Content-Type') !== undefined;
         let contentType = 'application/octet-stream';
-        let responseData: string | Buffer; 
+        let responseData: string | Buffer;
 
         if (typeof data === 'string') {
             contentType = 'text/plain';
             responseData = data;
         } else if (Buffer.isBuffer(data)) {
-            const mimeFromBuffer = MimeTypes.getTypeFromBuffer(data);
-            if (mimeFromBuffer) {
-                contentType = mimeFromBuffer;
+            if (!hasContentType) {
+                const mimeFromBuffer = MimeTypes.getTypeFromBuffer(data);
+                if (mimeFromBuffer) {
+                    contentType = mimeFromBuffer;
+                }
             }
             responseData = data;
         } else if (typeof data === 'object' && data !== null) {
@@ -115,12 +121,14 @@ export class CoreRouteResponse {
             contentType = 'text/plain';
             responseData = String(data);
         }
-        
+
         if (!this.#res.headersSent) {
-            this.set('Content-Type', contentType);
+            if (!hasContentType) {
+                this.set('Content-Type', contentType);
+            }
             this.#res.writeHead(finalStatusCode);
         }
-        this.#res.end(responseData); 
+        this.#res.end(responseData);
     }
 
     /**
