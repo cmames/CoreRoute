@@ -351,15 +351,34 @@ export class CoreRoute {
     }
     /**
      * Closes the server instance gracefully.
-     * This method stops the server from accepting new connections and
-     * closes all active connections. It is useful for shutting down the server programmatically,
-     * for example during testing or when the application needs to exit.
+     * Stops accepting new connections, closes active idle connections, and resolves
+     * once the underlying HTTP/HTTPS server has fully closed.
      *
-     * @example
-     * coreRoute.close(); // Stop the server
+     * @param {boolean} [forceCloseConnections=false] If true, immediately closes all active connections (keep-alive included).
+     * @returns {Promise<void>} Resolves when the server is closed.
      */
-    close() {
-        this.#serverInstance?.close();
+    close(forceCloseConnections = false) {
+        return new Promise((resolve, reject) => {
+            const server = this.#serverInstance;
+            if (!server) {
+                resolve();
+                return;
+            }
+            if (forceCloseConnections && typeof server.closeAllConnections === 'function') {
+                server.closeAllConnections();
+            }
+            else if (typeof server.closeIdleConnections === 'function') {
+                server.closeIdleConnections();
+            }
+            server.close((err) => {
+                if (err) {
+                    reject(err);
+                    return;
+                }
+                this.#serverInstance = null;
+                resolve();
+            });
+        });
     }
     /**
      * Registers a custom global error handler for uncaught synchronous and asynchronous exceptions

@@ -97,7 +97,6 @@ export class MimeTypes {
         { hex: 'FFD8FF', mimeType: 'image/jpeg' }, // JPEG
         { hex: '89504E47', mimeType: 'image/png' },  // PNG
         { hex: '47494638', mimeType: 'image/gif' },  // GIF
-        { hex: '52494646', mimeType: 'image/webp' }, // WEBP
         { hex: '25504446', mimeType: 'application/pdf' }, // PDF
         { hex: '494433', mimeType: 'audio/mpeg' } // MP3 (ID3 tag)
     ];
@@ -126,17 +125,31 @@ export class MimeTypes {
     }
 
     /**
-     * Determines the MIME type of a file based on its extension.<br>
-     * Uses a predefined list of common MIME types.<br>
-     *<br>
-     * @param buffer The buffer containing first bytes as magic number.
-     * @returns The MIME type string for the buffer.
+     * Determines the MIME type of a buffer by inspecting its magic bytes.
+     * Distinguishes RIFF-based formats (WEBP, WAV, AVI) using bytes 8..11.
+     *
+     * @param {Buffer} buffer The buffer containing the leading bytes (magic number).
+     * @returns {string | null} The detected MIME type string, or null if unrecognized.
      */
     static getTypeFromBuffer(buffer: Buffer): string | null {
         if (!buffer || buffer.length < 4) {
             return null;
         }
+
         const hexSignature = buffer.toString('hex', 0, 4).toUpperCase();
+
+        // RIFF container: inspect bytes 8..11 to distinguish WEBP, WAV and AVI
+        if (hexSignature === '52494646') {
+            if (buffer.length < 12) {
+                return null;
+            }
+            const formType = buffer.toString('ascii', 8, 12);
+            if (formType === 'WEBP') return 'image/webp';
+            if (formType === 'WAVE') return 'audio/wav';
+            if (formType === 'AVI ') return 'video/x-msvideo';
+            return null;
+        }
+
         for (const entry of this.#magicNumbers) {
             if (hexSignature.startsWith(entry.hex)) {
                 return entry.mimeType;

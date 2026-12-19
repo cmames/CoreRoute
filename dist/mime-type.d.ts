@@ -39,11 +39,11 @@ export declare class MimeTypes {
      */
     static getType(file: string): string;
     /**
-     * Determines the MIME type of a file based on its extension.<br>
-     * Uses a predefined list of common MIME types.<br>
-     *<br>
-     * @param buffer The buffer containing first bytes as magic number.
-     * @returns The MIME type string for the buffer.
+     * Determines the MIME type of a buffer by inspecting its magic bytes.
+     * Distinguishes RIFF-based formats (WEBP, WAV, AVI) using bytes 8..11.
+     *
+     * @param {Buffer} buffer The buffer containing the leading bytes (magic number).
+     * @returns {string | null} The detected MIME type string, or null if unrecognized.
      */
     static getTypeFromBuffer(buffer: Buffer): string | null;
     /**
