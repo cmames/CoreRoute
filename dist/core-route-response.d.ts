@@ -38,17 +38,18 @@ export declare class CoreRouteResponse {
      */
     type(type: string): this;
     /**
-     * Sends a JSON response. Automatically sets the Content-Type header to 'application/json'
-     * if it has not already been set.
-     * @param {T} data The data object to be sent as a JSON response.
-     * @returns {void}
-     */
-    json<T>(data: T): void;
+    * Sends a JSON response. Automatically sets the Content-Type header to 'application/json'
+    * if it has not already been set. Serializes the payload before writing headers so that
+    * serialization errors can still be handled cleanly as a 500 response.
+    * @param {T} data The data object to be sent as a JSON response.
+    * @param {(this: unknown, key: string, value: unknown) => unknown} [replacer] Optional JSON.stringify replacer.
+    * @param {string | number} [space] Optional indentation for pretty-printing.
+    * @returns {void}
+    */
+    json<T>(data: T, replacer?: (this: unknown, key: string, value: unknown) => unknown, space?: string | number): void;
     /**
      * Sends a generic response with a flexible data type.
-     * Determines the appropriate 'Content-Type' header based on the data type
-     * (and magic number for buffers) only if no Content-Type header is already set.
-     * @param {object | Buffer | string} data The data to be sent. Can be a string, Buffer, or an object.
+     * @param {object | Buffer | string} data The data to be sent.
      * @returns {void}
      */
     send(data: object | Buffer | string): void;
@@ -59,10 +60,11 @@ export declare class CoreRouteResponse {
     end(): void;
     /**
      * Redirects the client to the specified URL with an HTTP redirect status code.
-     * Defaults to `302 Found`.
+     * Uses the explicitly passed status code, or a previously set status via `res.status()`,
+     * or defaults to `302 Found`.
      *
      * @param {string} url The target URL or relative path for the `Location` header.
-     * @param {number} [statusCode=302] The HTTP redirect status code (e.g., 301, 302, 303, 307, 308).
+     * @param {number} [statusCode] The HTTP redirect status code (e.g., 301, 302, 303, 307, 308).
      * @returns {void}
      */
     redirect(url: string, statusCode?: number): void;

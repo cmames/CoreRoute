@@ -503,6 +503,7 @@ export class CoreRoute {
      * @param {http.ServerResponse} res The HTTP server response object.
      */
     #dispatch(req, res) {
+        this.#applyCorsHeaders(res);
         let routesArray = null;
         switch (req.method) {
             case "GET":
@@ -533,13 +534,8 @@ export class CoreRoute {
                 }
                 const allowedMethods = this.#getAllowedMethods(pathname);
                 if (allowedMethods.length > 0) {
-                    allowedMethods.push('OPTIONS');
-                    res.setHeader('Allow', allowedMethods.join(', '));
-                    this.#applyCorsHeaders(res);
-                    this.#errorHandler(res, 405, "Method Not Allowed");
-                    return;
+                    res.setHeader('Allow', [...allowedMethods, 'OPTIONS'].join(', '));
                 }
-                this.#applyCorsHeaders(res);
                 res.writeHead(204);
                 res.end();
                 return;
@@ -652,7 +648,8 @@ export class CoreRoute {
             return;
         }
         const relativePath = path.relative(resolvedRoot, resolvedPath);
-        const hasHiddenSegment = relativePath.split(path.sep).some(segment => segment.startsWith('.'));
+        const segments = relativePath.split(path.sep);
+        const hasHiddenSegment = segments.some((segment, index) => segment.startsWith('.') && !(index === 0 && segment === '.well-known'));
         if (hasHiddenSegment) {
             this.#errorHandler(res, 403, "Forbidden");
             return;
@@ -679,55 +676,65 @@ export class CoreRoute {
         });
     }
     /**
-     * Streams a validated static file to the HTTP response with conditional cache headers.<br>
-     * Computes a weak `ETag` and `Last-Modified` header from file metadata and responds with
-     * `304 Not Modified` without opening a read stream when the client cache is still valid.<br>
-     *<br>
-     * @private
-     * @param {string} filePath The validated absolute path to the file.
-     * @param {fs.Stats} stats File statistics retrieved via `fs.stat`.
-     * @param {http.IncomingMessage} req The incoming HTTP request object.
-     * @param {http.ServerResponse} res The HTTP server response object.
-     */
+    * Streams a validated static file to the HTTP response with conditional cache headers.
+    * Computes a weak `ETag` and `Last-Modified` header from file metadata and responds with
+    * `304 Not Modified` without opening a read stream when the client cache is still valid.
+    *
+    * @private
+    * @param {string} filePath The validated absolute path to the file.
+    * @param {fs.Stats} stats File statistics retrieved via `fs.stat`.
+    * @param {http.IncomingMessage} req The incoming HTTP request object.
+    * @param {http.ServerResponse} res The HTTP server response object.
+    */
     #serveFile(filePath, stats, req, res) {
-        fs.access(filePath, fs.constants.R_OK, (accessErr) => {
-            if (accessErr) {
-                this.#handleNotFound(req, res);
-                return;
-            }
-            const etag = `W/"${stats.size.toString(16)}-${Math.floor(stats.mtimeMs).toString(16)}"`;
-            const lastModified = stats.mtime.toUTCString();
-            const ifNoneMatch = req.headers['if-none-match'];
-            const ifModifiedSince = req.headers['if-modified-since'];
-            const etagMatches = ifNoneMatch !== undefined && ifNoneMatch.split(',').map(v => v.trim()).includes(etag);
-            const notModifiedSince = ifNoneMatch === undefined
-                && ifModifiedSince !== undefined
-                && Date.parse(ifModifiedSince) >= Math.floor(stats.mtimeMs / 1000) * 1000;
-            if (etagMatches || notModifiedSince) {
-                res.writeHead(304, {
-                    'ETag': etag,
-                    'Last-Modified': lastModified
-                });
-                res.end();
-                return;
-            }
-            const mimeType = MimeTypes.getType(filePath);
-            res.writeHead(200, {
-                'Content-Type': mimeType,
+        const etag = `W/"${stats.size.toString(16)}-${Math.floor(stats.mtimeMs).toString(16)}"`;
+        const lastModified = stats.mtime.toUTCString();
+        const ifNoneMatch = req.headers['if-none-match'];
+        const ifModifiedSince = req.headers['if-modified-since'];
+        // Check ETag first (RFC 9110 takes precedence over If-Modified-Since)
+        const etagMatches = ifNoneMatch !== undefined && ifNoneMatch.split(',').map(v => v.trim()).includes(etag);
+        const notModifiedSince = ifNoneMatch === undefined
+            && ifModifiedSince !== undefined
+            && Date.parse(ifModifiedSince) >= Math.floor(stats.mtimeMs / 1000) * 1000;
+        if (etagMatches || notModifiedSince) {
+            res.writeHead(304, {
                 'ETag': etag,
                 'Last-Modified': lastModified
             });
-            const stream = fs.createReadStream(filePath);
-            stream.on('error', (err) => {
-                console.error('CoreRoute - Static file stream error:', err);
-                if (!res.headersSent) {
-                    this.#errorHandler(res, 500, "Internal Server Error");
-                }
-                else {
-                    res.destroy();
-                }
-            });
+            res.end();
+            return;
+        }
+        const mimeType = MimeTypes.getType(filePath);
+        const headers = {
+            'Content-Type': mimeType,
+            'Content-Length': stats.size,
+            'ETag': etag,
+            'Last-Modified': lastModified
+        };
+        if (req.method === 'HEAD') {
+            res.writeHead(200, headers);
+            res.end();
+            return;
+        }
+        const stream = fs.createReadStream(filePath);
+        stream.on('open', () => {
+            if (!res.headersSent) {
+                res.writeHead(200, headers);
+            }
             stream.pipe(res);
+        });
+        stream.on('error', (err) => {
+            if (err.code === 'EACCES' || err.code === 'ENOENT') {
+                this.#handleNotFound(req, res);
+                return;
+            }
+            console.error('CoreRoute - Static file stream error:', err);
+            if (!res.headersSent) {
+                this.#errorHandler(res, 500, "Internal Server Error");
+            }
+            else {
+                res.destroy();
+            }
         });
     }
     /**
@@ -746,6 +753,7 @@ export class CoreRoute {
     /**
      * Utility function to convert a route pattern to a regular expression.
      * It also extracts the parameter names from the route.
+     * Trailing slashes are made optional so that `/users` matches both `/users` and `/users/`.
      *
      * @private
      * @param {string} routePattern The route pattern (e.g., '/users/:id').
@@ -764,7 +772,9 @@ export class CoreRoute {
                 return segment ? segment.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&') : '';
             }
         }).filter(segmentRegex => segmentRegex !== '').join('/');
-        const regex = new RegExp(`^/${regexString}$`);
+        const regex = regexString === ''
+            ? /^\/$/
+            : new RegExp(`^/${regexString}/?$`);
         return { regex, paramNames };
     }
     /**

@@ -8,8 +8,8 @@ import { MimeTypes } from './mime-type.js';
  */
 export class CoreRouteResponse {
     #res: http.ServerResponse;
-    #statusCode: number | null = null;
-    
+    #hasCustomStatus = false;
+
     /**
      * Indicates whether the response headers have been sent.
      * This property is read-only.
@@ -38,7 +38,8 @@ export class CoreRouteResponse {
      */
     status(code: number): this {
         if (!this.#res.headersSent) {
-            this.#statusCode = code;
+            this.#res.statusCode = code;
+            this.#hasCustomStatus = true;
         }
         return this;
     }
@@ -73,32 +74,37 @@ export class CoreRouteResponse {
         return this;
     }
 
-    /**
+     /**
      * Sends a JSON response. Automatically sets the Content-Type header to 'application/json'
-     * if it has not already been set.
+     * if it has not already been set. Serializes the payload before writing headers so that
+     * serialization errors can still be handled cleanly as a 500 response.
      * @param {T} data The data object to be sent as a JSON response.
+     * @param {(this: unknown, key: string, value: unknown) => unknown} [replacer] Optional JSON.stringify replacer.
+     * @param {string | number} [space] Optional indentation for pretty-printing.
      * @returns {void}
      */
-    json<T>(data: T): void {
-        const finalStatusCode = this.#statusCode || 200;
+    json<T>(
+        data: T,
+        replacer?: (this: unknown, key: string, value: unknown) => unknown,
+        space?: string | number
+    ): void {
+        const payload = JSON.stringify(data, replacer, space);
+
         if (!this.#res.headersSent) {
             if (!this.#res.getHeader('Content-Type')) {
                 this.set('Content-Type', 'application/json');
             }
-            this.#res.writeHead(finalStatusCode);
+            this.#res.writeHead(this.#res.statusCode);
         }
-        this.#res.end(JSON.stringify(data));
+        this.#res.end(payload);
     }
-
+    
     /**
      * Sends a generic response with a flexible data type.
-     * Determines the appropriate 'Content-Type' header based on the data type
-     * (and magic number for buffers) only if no Content-Type header is already set.
-     * @param {object | Buffer | string} data The data to be sent. Can be a string, Buffer, or an object.
+     * @param {object | Buffer | string} data The data to be sent.
      * @returns {void}
      */
     send(data: object | Buffer | string): void {
-        const finalStatusCode = this.#statusCode || 200;
         const hasContentType = this.#res.getHeader('Content-Type') !== undefined;
         let contentType = 'application/octet-stream';
         let responseData: string | Buffer;
@@ -126,7 +132,7 @@ export class CoreRouteResponse {
             if (!hasContentType) {
                 this.set('Content-Type', contentType);
             }
-            this.#res.writeHead(finalStatusCode);
+            this.#res.writeHead(this.#res.statusCode);
         }
         this.#res.end(responseData);
     }
@@ -136,27 +142,27 @@ export class CoreRouteResponse {
      * @returns {void}
      */
     end(): void {
-        const finalStatusCode = this.#statusCode || 200;
         if (!this.#res.headersSent) {
-            this.#res.writeHead(finalStatusCode);
+            this.#res.writeHead(this.#res.statusCode);
         }
         this.#res.end();
     }
 
     /**
      * Redirects the client to the specified URL with an HTTP redirect status code.
-     * Defaults to `302 Found`.
+     * Uses the explicitly passed status code, or a previously set status via `res.status()`,
+     * or defaults to `302 Found`.
      *
      * @param {string} url The target URL or relative path for the `Location` header.
-     * @param {number} [statusCode=302] The HTTP redirect status code (e.g., 301, 302, 303, 307, 308).
+     * @param {number} [statusCode] The HTTP redirect status code (e.g., 301, 302, 303, 307, 308).
      * @returns {void}
      */
-    redirect(url: string, statusCode: number = 302): void {
+    redirect(url: string, statusCode?: number): void {
+        const finalStatusCode = statusCode ?? (this.#hasCustomStatus ? this.#res.statusCode : 302);
         if (!this.#res.headersSent) {
             this.set('Location', url);
-            this.#res.writeHead(statusCode);
+            this.#res.writeHead(finalStatusCode);
         }
         this.#res.end();
     }
-
 }
