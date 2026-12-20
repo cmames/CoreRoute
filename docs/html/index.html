@@ -74,7 +74,7 @@
 <li>Automatic <code>index.html</code> resolution for directories and MIME type mapping.</li>
 <li>Built-in protection against directory traversal attacks (<code>../</code>), null bytes, malformed URLs, and hidden dotfiles (such as <code>.env</code> or <code>.htaccess</code>).</li>
 <li>Safe error handling that logs internal exceptions server-side without leaking stack traces or internal details to clients.</li>
-<li>Built-in JSON body parser (<code>CoreRoute.parseJson({ maxBytes })</code>) with <code>Content-Type</code> validation (<code>415</code>), early <code>Content-Length</code> rejection, and immediate stream termination (<code>413</code> with <code>req.destroy()</code>) when the size limit is exceeded (default: 1 MiB).</li>
+<li>Built-in JSON body parser (<code>CoreRoute.parseJson({ maxBytes })</code>) with <code>Content-Type</code> validation (<code>415</code>), early <code>Content-Length</code> rejection, and stream termination (<code>413</code>) when the size limit is exceeded (default: 1 MiB).</li>
 </ul>
 </li>
 <li>
@@ -87,7 +87,7 @@
 <li>
 <p><strong>Graceful Server Shutdown:</strong></p>
 <ul>
-<li>Stop accepting new connections and close the server cleanly with <code>router.close()</code>.</li>
+<li>Stop accepting new connections and close the server cleanly with <code>await router.close()</code> (pass <code>true</code> to forcefully close active keep-alive connections via <code>closeAllConnections()</code>).</li>
 </ul>
 </li>
 </ul>

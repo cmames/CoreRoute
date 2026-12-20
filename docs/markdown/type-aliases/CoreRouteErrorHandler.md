@@ -8,10 +8,9 @@
 
 > **CoreRouteErrorHandler** = (`error`, `req`, `res`) => `void` \| `Promise`\<`void`\>
 
-Defined in: [core-route.ts:141](https://github.com/cmames/CoreRoute/blob/2321a2f3ce692b85f8184b538e97a27ab2bc12d1/src/core-route.ts#L141)
+Defined in: [src/core-route.ts:113](https://github.com/cmames/CoreRoute/blob/b44a2c0984eb8199ea2c646fa285a178bdb24d27/src/core-route.ts#L113)
 
 Type definition for global error handler functions in CoreRoute.
-Invoked when a synchronous or asynchronous exception occurs inside a route handler or guard.
 
 ## Parameters
 
@@ -23,9 +22,9 @@ The thrown or rejected error value.
 
 ### req
 
-`http.IncomingMessage`
+[`CoreRouteRequest`](../interfaces/CoreRouteRequest.md)
 
-The incoming HTTP request object.
+The extended incoming HTTP request object.
 
 ### res
 

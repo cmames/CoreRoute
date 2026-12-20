@@ -24,11 +24,7 @@ import { CoreRouteResponse } from './core-route-response.js';
  *<br>
  */
 export class CoreRoute {
-    #gets;
-    #puts;
-    #posts;
-    #deletes;
-    #patchs;
+    #routes;
     #serverInstance;
     #staticFolder;
     #isStaticServingEnabled;
@@ -44,11 +40,13 @@ export class CoreRoute {
      * Initializes route storage and server settings.<br>
      */
     constructor() {
-        this.#gets = [];
-        this.#puts = [];
-        this.#posts = [];
-        this.#deletes = [];
-        this.#patchs = [];
+        this.#routes = new Map([
+            ['GET', []],
+            ['PUT', []],
+            ['POST', []],
+            ['DELETE', []],
+            ['PATCH', []]
+        ]);
         this.#serverInstance = null;
         this.#staticFolder = '';
         this.#isStaticServingEnabled = false;
@@ -122,13 +120,7 @@ export class CoreRoute {
      * });
      */
     get(routePattern, ...callbacks) {
-        const { regex, paramNames } = this.#pathToRegex(routePattern);
-        this.#gets.push({
-            routePattern: routePattern,
-            regex: regex,
-            paramNames: paramNames,
-            handler: this.#composeHandlers(callbacks)
-        });
+        this.#registerRoute('GET', routePattern, callbacks);
     }
     /**
      * Defines one or more sequential handler functions for handling PUT requests to a specific route.<br>
@@ -142,13 +134,7 @@ export class CoreRoute {
      * });
      */
     put(routePattern, ...callbacks) {
-        const { regex, paramNames } = this.#pathToRegex(routePattern);
-        this.#puts.push({
-            routePattern: routePattern,
-            regex: regex,
-            paramNames: paramNames,
-            handler: this.#composeHandlers(callbacks)
-        });
+        this.#registerRoute('PUT', routePattern, callbacks);
     }
     /**
      * Defines one or more sequential handler functions for handling POST requests to a specific route.<br>
@@ -162,13 +148,7 @@ export class CoreRoute {
      * });
      */
     post(routePattern, ...callbacks) {
-        const { regex, paramNames } = this.#pathToRegex(routePattern);
-        this.#posts.push({
-            routePattern: routePattern,
-            regex: regex,
-            paramNames: paramNames,
-            handler: this.#composeHandlers(callbacks)
-        });
+        this.#registerRoute('POST', routePattern, callbacks);
     }
     /**
      * Defines one or more sequential handler functions for handling DELETE requests to a specific route.<br>
@@ -182,13 +162,7 @@ export class CoreRoute {
      * });
      */
     delete(routePattern, ...callbacks) {
-        const { regex, paramNames } = this.#pathToRegex(routePattern);
-        this.#deletes.push({
-            routePattern: routePattern,
-            regex: regex,
-            paramNames: paramNames,
-            handler: this.#composeHandlers(callbacks)
-        });
+        this.#registerRoute('DELETE', routePattern, callbacks);
     }
     /**
      * Defines one or more sequential handler functions for handling PATCH requests to a specific route.<br>
@@ -202,13 +176,7 @@ export class CoreRoute {
      * });
      */
     patch(routePattern, ...callbacks) {
-        const { regex, paramNames } = this.#pathToRegex(routePattern);
-        this.#patchs.push({
-            routePattern: routePattern,
-            regex: regex,
-            paramNames: paramNames,
-            handler: this.#composeHandlers(callbacks)
-        });
+        this.#registerRoute('PATCH', routePattern, callbacks);
     }
     /**
      * Defines one or more sequential handler functions for handling requests for ALL HTTP methods to a specific route.<br>
@@ -222,11 +190,9 @@ export class CoreRoute {
      * });
      */
     all(routePattern, ...callbacks) {
-        this.get(routePattern, ...callbacks);
-        this.put(routePattern, ...callbacks);
-        this.post(routePattern, ...callbacks);
-        this.delete(routePattern, ...callbacks);
-        this.patch(routePattern, ...callbacks);
+        for (const method of this.#routes.keys()) {
+            this.#registerRoute(method, routePattern, callbacks);
+        }
     }
     /**
      * Registers a group of routes sharing a common URL prefix and optional sequential guards.
@@ -319,20 +285,16 @@ export class CoreRoute {
         let server;
         let options = undefined;
         let listenCallback = undefined;
-        console.log('Current working directory (CWD) during server start:', process.cwd());
         if (typeof optionsOrCallback === 'function') {
             listenCallback = optionsOrCallback;
-            console.log("Starting HTTP server...");
             server = http.createServer(this.#dispatch.bind(this));
         }
         else if (typeof optionsOrCallback === 'object' && optionsOrCallback !== null) {
             options = optionsOrCallback; // Cast pour le type HTTPS options
             listenCallback = callback;
             server = https.createServer(options, this.#dispatch.bind(this));
-            console.log("Starting HTTPS server...");
         }
         else {
-            console.log("Starting HTTP server...");
             server = http.createServer(this.#dispatch.bind(this));
         }
         this.#serverInstance = server;
@@ -480,6 +442,28 @@ export class CoreRoute {
         };
     }
     /**
+     * Registers a route for a given HTTP method by compiling its pattern
+     * and composing its sequential handlers.
+     *
+     * @private
+     * @param {string} method The HTTP method (GET, PUT, POST, DELETE, PATCH).
+     * @param {string} routePattern The URL pattern for the route.
+     * @param {CoreRouteRequestHandler[]} callbacks One or more handler functions.
+     */
+    #registerRoute(method, routePattern, callbacks) {
+        const list = this.#routes.get(method);
+        if (!list) {
+            throw new Error(`CoreRoute: Unsupported HTTP method "${method}".`);
+        }
+        const { regex, paramNames } = this.#pathToRegex(routePattern);
+        list.push({
+            routePattern,
+            regex,
+            paramNames,
+            handler: this.#composeHandlers(callbacks)
+        });
+    }
+    /**
      * Normalizes and joins a route prefix with a sub-route pattern.
      * Avoids duplicate or trailing slashes while preserving a leading slash.
      *
@@ -513,53 +497,16 @@ export class CoreRoute {
         return typeof result === 'object' && result !== null && 'then' in result;
     }
     /**
-     * Dispatches incoming requests to the appropriate route handler or static file handler.<br>
-     * This method is the core request handler for the HTTP server. It first checks for matching API routes.<br>
-     * If no API route is found and static file serving is enabled, it attempts to serve a static file.<br>
-     *<br>
+     * Dispatches incoming requests to the appropriate route handler or static file handler.
+     * Applies CORS headers once, handles OPTIONS and HEAD requests, returns 405 Method Not Allowed
+     * when a path exists for another HTTP method, and falls back to static serving or 404.
+     *
      * @private
      * @param {http.IncomingMessage} req The incoming HTTP request object.
      * @param {http.ServerResponse} res The HTTP server response object.
      */
     #dispatch(req, res) {
         this.#applyCorsHeaders(res);
-        let routesArray = null;
-        switch (req.method) {
-            case "GET":
-            case "HEAD":
-                routesArray = this.#gets;
-                break;
-            case "PUT":
-                routesArray = this.#puts;
-                break;
-            case "POST":
-                routesArray = this.#posts;
-                break;
-            case "DELETE":
-                routesArray = this.#deletes;
-                break;
-            case "PATCH":
-                routesArray = this.#patchs;
-                break;
-            case "OPTIONS": {
-                const requestUrl = req.url || '/';
-                let pathname = '/';
-                try {
-                    pathname = new URL(requestUrl, 'http://localhost').pathname;
-                }
-                catch {
-                    this.#errorHandler(res, 400, "Bad Request");
-                    return;
-                }
-                const allowedMethods = this.#getAllowedMethods(pathname);
-                if (allowedMethods.length > 0) {
-                    res.setHeader('Allow', [...allowedMethods, 'OPTIONS'].join(', '));
-                }
-                res.writeHead(204);
-                res.end();
-                return;
-            }
-        }
         const requestUrl = req.url || '/';
         let url;
         try {
@@ -569,11 +516,23 @@ export class CoreRoute {
             this.#errorHandler(res, 400, "Bad Request");
             return;
         }
+        const method = req.method || 'GET';
+        if (method === 'OPTIONS') {
+            const allowedMethods = this.#getAllowedMethods(url.pathname);
+            if (allowedMethods.length > 0) {
+                res.setHeader('Allow', [...allowedMethods, 'OPTIONS'].join(', '));
+            }
+            res.writeHead(204);
+            res.end();
+            return;
+        }
+        const routesArray = this.#routes.get(method === 'HEAD' ? 'GET' : method) ?? null;
+        const coreReq = req;
         if (routesArray) {
             for (const route of routesArray) {
                 const routeRegexResult = route.regex.exec(url.pathname);
                 if (routeRegexResult) {
-                    const params = {};
+                    const params = Object.create(null);
                     if (route.paramNames && routeRegexResult.groups) {
                         try {
                             for (const paramName of route.paramNames) {
@@ -588,8 +547,8 @@ export class CoreRoute {
                             return;
                         }
                     }
-                    req.params = params;
-                    const query = {};
+                    coreReq.params = params;
+                    const query = Object.create(null);
                     for (const [key, value] of url.searchParams.entries()) {
                         const existing = query[key];
                         if (existing === undefined) {
@@ -602,29 +561,36 @@ export class CoreRoute {
                             query[key] = [existing, value];
                         }
                     }
-                    req.query = query;
+                    coreReq.query = query;
                     const coreRes = new CoreRouteResponse(res);
-                    this.#applyCorsHeaders(res);
                     try {
-                        const result = route.handler(req, coreRes);
+                        const result = route.handler(coreReq, coreRes);
                         if (this.#isPromise(result)) {
                             result.catch((error) => {
-                                this.#handleException(error, req, res, coreRes);
+                                this.#handleException(error, coreReq, res, coreRes);
                             });
                         }
                     }
                     catch (error) {
-                        this.#handleException(error, req, res, coreRes);
+                        this.#handleException(error, coreReq, res, coreRes);
                     }
                     return;
                 }
             }
         }
+        // Check if the path exists under another HTTP method -> 405 Method Not Allowed
+        const allowedMethods = this.#getAllowedMethods(url.pathname);
+        if (allowedMethods.length > 0) {
+            allowedMethods.push('OPTIONS');
+            res.setHeader('Allow', allowedMethods.join(', '));
+            this.#errorHandler(res, 405, "Method Not Allowed");
+            return;
+        }
         if (this.#isStaticServingEnabled) {
-            this.#staticHandler(req, res);
+            this.#staticHandler(coreReq, res);
         }
         else {
-            this.#handleNotFound(req, res);
+            this.#handleNotFound(coreReq, res);
         }
     }
     /**
@@ -643,7 +609,7 @@ export class CoreRoute {
      * to prevent directory traversal attacks, then delegates file streaming.<br>
      *<br>
      * @private
-     * @param {http.IncomingMessage} req The incoming HTTP request object.
+     * @param {CoreRouteRequest} req The incoming HTTP request object.
      * @param {http.ServerResponse} res The HTTP server response object.
      */
     #staticHandler(req, res) {
@@ -695,16 +661,17 @@ export class CoreRoute {
         });
     }
     /**
-    * Streams a validated static file to the HTTP response with conditional cache headers.
-    * Computes a weak `ETag` and `Last-Modified` header from file metadata and responds with
-    * `304 Not Modified` without opening a read stream when the client cache is still valid.
-    *
-    * @private
-    * @param {string} filePath The validated absolute path to the file.
-    * @param {fs.Stats} stats File statistics retrieved via `fs.stat`.
-    * @param {http.IncomingMessage} req The incoming HTTP request object.
-    * @param {http.ServerResponse} res The HTTP server response object.
-    */
+     * Streams a validated static file to the HTTP response with conditional cache headers
+     * and HTTP byte-range support (206 Partial Content).
+     * Computes a weak `ETag` and `Last-Modified` header from file metadata and responds with
+     * `304 Not Modified` without opening a read stream when the client cache is still valid.
+     *
+     * @private
+     * @param {string} filePath The validated absolute path to the file.
+     * @param {fs.Stats} stats File statistics retrieved via `fs.stat`.
+     * @param {CoreRouteRequest} req The incoming HTTP request object.
+     * @param {http.ServerResponse} res The HTTP server response object.
+     */
     #serveFile(filePath, stats, req, res) {
         const etag = `W/"${stats.size.toString(16)}-${Math.floor(stats.mtimeMs).toString(16)}"`;
         const lastModified = stats.mtime.toUTCString();
@@ -724,21 +691,84 @@ export class CoreRoute {
             return;
         }
         const mimeType = MimeTypes.getType(filePath);
-        const headers = {
+        const baseHeaders = {
             'Content-Type': mimeType,
-            'Content-Length': stats.size,
             'ETag': etag,
-            'Last-Modified': lastModified
+            'Last-Modified': lastModified,
+            'Accept-Ranges': 'bytes'
         };
+        const rangeHeader = req.headers.range;
+        let start = 0;
+        let end = stats.size > 0 ? stats.size - 1 : 0;
+        let statusCode = 200;
+        if (rangeHeader && stats.size > 0) {
+            const match = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader.trim());
+            if (!match) {
+                res.writeHead(416, {
+                    'Content-Range': `bytes */${stats.size}`,
+                    'Accept-Ranges': 'bytes'
+                });
+                res.end();
+                return;
+            }
+            const [, startStr, endStr] = match;
+            if (startStr === '' && endStr === '') {
+                res.writeHead(416, {
+                    'Content-Range': `bytes */${stats.size}`,
+                    'Accept-Ranges': 'bytes'
+                });
+                res.end();
+                return;
+            }
+            if (startStr === '') {
+                // Suffix byte-range-spec: bytes=-500 (last 500 bytes)
+                const suffixLength = Number(endStr);
+                if (!Number.isSafeInteger(suffixLength) || suffixLength <= 0) {
+                    res.writeHead(416, {
+                        'Content-Range': `bytes */${stats.size}`,
+                        'Accept-Ranges': 'bytes'
+                    });
+                    res.end();
+                    return;
+                }
+                start = Math.max(0, stats.size - suffixLength);
+                end = stats.size - 1;
+            }
+            else {
+                start = Number(startStr);
+                end = endStr === '' ? stats.size - 1 : Number(endStr);
+                if (!Number.isSafeInteger(start) ||
+                    !Number.isSafeInteger(end) ||
+                    start < 0 ||
+                    start >= stats.size ||
+                    end < start) {
+                    res.writeHead(416, {
+                        'Content-Range': `bytes */${stats.size}`,
+                        'Accept-Ranges': 'bytes'
+                    });
+                    res.end();
+                    return;
+                }
+                end = Math.min(end, stats.size - 1);
+            }
+            statusCode = 206;
+            baseHeaders['Content-Range'] = `bytes ${start}-${end}/${stats.size}`;
+            baseHeaders['Content-Length'] = end - start + 1;
+        }
+        else {
+            baseHeaders['Content-Length'] = stats.size;
+        }
         if (req.method === 'HEAD') {
-            res.writeHead(200, headers);
+            res.writeHead(statusCode, baseHeaders);
             res.end();
             return;
         }
-        const stream = fs.createReadStream(filePath);
+        const stream = stats.size > 0
+            ? fs.createReadStream(filePath, { start, end })
+            : fs.createReadStream(filePath);
         stream.on('open', () => {
             if (!res.headersSent) {
-                res.writeHead(200, headers);
+                res.writeHead(statusCode, baseHeaders);
             }
             stream.pipe(res);
         });
@@ -784,12 +814,14 @@ export class CoreRoute {
         const regexString = escapedRoutePattern.split('/').map(segment => {
             if (segment.startsWith(':')) {
                 const paramName = segment.substring(1);
+                if (!/^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(paramName)) {
+                    throw new Error(`CoreRoute: Invalid route parameter name ":${paramName}" in "${routePattern}". ` +
+                        `Parameter names must be valid JavaScript identifiers.`);
+                }
                 paramNames.push(paramName);
                 return `(?<${paramName}>[^\\/]+)`;
             }
-            else {
-                return segment ? segment.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&') : '';
-            }
+            return segment ? segment.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&') : '';
         }).filter(segmentRegex => segmentRegex !== '').join('/');
         const regex = regexString === ''
             ? /^\/$/
@@ -870,7 +902,6 @@ export class CoreRoute {
             return;
         }
         const coreRes = new CoreRouteResponse(res);
-        this.#applyCorsHeaders(res);
         try {
             const result = this.#notFoundCallback(req, coreRes);
             if (this.#isPromise(result)) {
@@ -885,22 +916,15 @@ export class CoreRoute {
     }
     /**
      * Returns the list of HTTP methods registered for a given pathname.
-     * Automatically includes HEAD when GET is matched, and OPTIONS.
+     * Automatically includes HEAD when GET is matched.
      *
      * @private
-     * @param {string} pathname The decoded or raw request pathname.
+     * @param {string} pathname The request pathname.
      * @returns {string[]} Array of allowed HTTP method names.
      */
     #getAllowedMethods(pathname) {
-        const methodMap = [
-            ['GET', this.#gets],
-            ['POST', this.#posts],
-            ['PUT', this.#puts],
-            ['DELETE', this.#deletes],
-            ['PATCH', this.#patchs]
-        ];
         const allowed = [];
-        for (const [method, routes] of methodMap) {
+        for (const [method, routes] of this.#routes.entries()) {
             if (routes.some(route => route.regex.test(pathname))) {
                 allowed.push(method);
                 if (method === 'GET') {

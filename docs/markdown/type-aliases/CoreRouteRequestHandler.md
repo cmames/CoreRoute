@@ -8,19 +8,17 @@
 
 > **CoreRouteRequestHandler** = (`req`, `res`) => `void` \| `boolean` \| `Promise`\<`void` \| `boolean`\>
 
-Defined in: [core-route.ts:127](https://github.com/cmames/CoreRoute/blob/2321a2f3ce692b85f8184b538e97a27ab2bc12d1/src/core-route.ts#L127)
+Defined in: [src/core-route.ts:100](https://github.com/cmames/CoreRoute/blob/b44a2c0984eb8199ea2c646fa285a178bdb24d27/src/core-route.ts#L100)
 
 Type definition for route handler and guard functions in CoreRoute.
-A CoreRouteRequestHandler processes incoming HTTP requests either as a guard/middleware
-or as the final route controller sending back a response.
 
 ## Parameters
 
 ### req
 
-`http.IncomingMessage`
+[`CoreRouteRequest`](../interfaces/CoreRouteRequest.md)
 
-The incoming HTTP request object.
+The extended incoming HTTP request object.
 
 ### res
 
@@ -32,6 +30,5 @@ The CoreRoute response object.
 
 `void` \| `boolean` \| `Promise`\<`void` \| `boolean`\>
 
-Returns `false` to stop the handler chain
-         (for example, when a guard rejects a request), `true` or `void` to continue execution
-         to the next handler, or a Promise resolving to these values.
+Returns `false` to stop the handler chain,
+         `true` or `void` to continue execution, or a Promise resolving to these values.

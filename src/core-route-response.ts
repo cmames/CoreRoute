@@ -53,10 +53,13 @@ export class CoreRouteResponse {
     set(field: string | http.OutgoingHttpHeaders, value?: string | string[]): this {
         if (typeof field === 'object') {
             for (const key in field) {
-                this.#res.setHeader(key, field[key] as string | string[]);
+                const headerValue = field[key];
+                if (headerValue !== undefined) {
+                    this.#res.setHeader(key, headerValue as string | string[] | number);
+                }
             }
-        } else {
-            this.#res.setHeader(field, value as string | string[]);
+        } else if (value !== undefined) {
+            this.#res.setHeader(field, value);
         }
         return this;
     }
