@@ -701,7 +701,7 @@ export class CoreRoute {
             for (const route of routesArray) {
                 const routeRegexResult = route.regex.exec(url.pathname);
                 if (routeRegexResult) {
-                    const params: Record<string, string> = {};
+                    const params: Record<string, string> = Object.create(null);
                     if (route.paramNames && routeRegexResult.groups) {
                         try {
                             for (const paramName of route.paramNames) {
@@ -717,7 +717,7 @@ export class CoreRoute {
                     }
                     coreReq.params = params;
 
-                    const query: Record<string, string | string[]> = {};
+                    const query: Record<string, string | string[]> = Object.create(null);
                     for (const [key, value] of url.searchParams.entries()) {
                         const existing = query[key];
                         if (existing === undefined) {

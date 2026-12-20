@@ -8,7 +8,7 @@
 
 > **CoreRouteRequestHandler** = (`req`, `res`) => `void` \| `boolean` \| `Promise`\<`void` \| `boolean`\>
 
-Defined in: [src/core-route.ts:100](https://github.com/cmames/CoreRoute/blob/2b09bb594a49d5ea9d39275807004f9bd4b74845/src/core-route.ts#L100)
+Defined in: [src/core-route.ts:100](https://github.com/cmames/CoreRoute/blob/b44a2c0984eb8199ea2c646fa285a178bdb24d27/src/core-route.ts#L100)
 
 Type definition for route handler and guard functions in CoreRoute.
 
