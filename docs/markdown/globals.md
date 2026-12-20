@@ -12,6 +12,7 @@
 
 ## Interfaces
 
+- [CoreRouteRequest](interfaces/CoreRouteRequest.md)
 - [JsonBodyOptions](interfaces/JsonBodyOptions.md)
 - [Route](interfaces/Route.md)
 - [RouteGroup](interfaces/RouteGroup.md)

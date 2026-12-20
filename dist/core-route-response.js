@@ -46,10 +46,13 @@ export class CoreRouteResponse {
     set(field, value) {
         if (typeof field === 'object') {
             for (const key in field) {
-                this.#res.setHeader(key, field[key]);
+                const headerValue = field[key];
+                if (headerValue !== undefined) {
+                    this.#res.setHeader(key, headerValue);
+                }
             }
         }
-        else {
+        else if (value !== undefined) {
             this.#res.setHeader(field, value);
         }
         return this;

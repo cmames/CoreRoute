@@ -54,7 +54,7 @@ Written entirely in TypeScript for native ESM, CoreRoute provides an intuitive A
   * Automatic `index.html` resolution for directories and MIME type mapping.
   * Built-in protection against directory traversal attacks (`../`), null bytes, malformed URLs, and hidden dotfiles (such as `.env` or `.htaccess`).
   * Safe error handling that logs internal exceptions server-side without leaking stack traces or internal details to clients.
-  * Built-in JSON body parser (`CoreRoute.parseJson({ maxBytes })`) with `Content-Type` validation (`415`), early `Content-Length` rejection, and immediate stream termination (`413` with `req.destroy()`) when the size limit is exceeded (default: 1 MiB).
+  * Built-in JSON body parser (`CoreRoute.parseJson({ maxBytes })`) with `Content-Type` validation (`415`), early `Content-Length` rejection, and stream termination (`413`) when the size limit is exceeded (default: 1 MiB).
 
 
 * **Built-in CORS and HTTPS Support:**
@@ -62,7 +62,7 @@ Written entirely in TypeScript for native ESM, CoreRoute provides an intuitive A
   * Native HTTPS support by passing `https.ServerOptions` to `listen()`.
 
 * **Graceful Server Shutdown:**
-  * Stop accepting new connections and close the server cleanly with `router.close()`.
+  * Stop accepting new connections and close the server cleanly with `await router.close()` (pass `true` to forcefully close active keep-alive connections via `closeAllConnections()`).
 
 ## Installation
 

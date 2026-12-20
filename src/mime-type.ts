@@ -157,14 +157,15 @@ export class MimeTypes {
         }
         return null;
     }
-
+    
     /**
      * Determines the MIME type based on a file extension.
-     * @param {string} extension The file extension (without the leading dot).
+     * @param {string} extension The file extension (with or without the leading dot).
      * @returns {string | null} The MIME type string, or `null` if the extension is not found.
      */
     static getTypeFromExtension(extension: string): string | null {
-        return MimeTypes.#mimeTypeMap[extension.toLowerCase()] || null;
+        const normalized = extension.toLowerCase().replace(/^\./, '');
+        return MimeTypes.#mimeTypeMap[normalized] || null;
     }
 
     /**

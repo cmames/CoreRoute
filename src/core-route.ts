@@ -434,19 +434,15 @@ export class CoreRoute {
         let server: http.Server | https.Server;
         let options: https.ServerOptions | undefined = undefined;
         let listenCallback: (() => void) | undefined = undefined;
-        console.log('Current working directory (CWD) during server start:', process.cwd()); 
 
         if (typeof optionsOrCallback === 'function') {
             listenCallback = optionsOrCallback;
-            console.log("Starting HTTP server...");
             server = http.createServer(this.#dispatch.bind(this));
         } else if (typeof optionsOrCallback === 'object' && optionsOrCallback !== null) {
             options = optionsOrCallback as https.ServerOptions; // Cast pour le type HTTPS options
             listenCallback = callback;
             server = https.createServer(options, this.#dispatch.bind(this));
-            console.log("Starting HTTPS server...");
         } else {
-            console.log("Starting HTTP server...");
             server = http.createServer(this.#dispatch.bind(this));
         }
         this.#serverInstance = server;
@@ -938,11 +934,16 @@ export class CoreRoute {
         const regexString = escapedRoutePattern.split('/').map(segment => {
             if (segment.startsWith(':')) {
                 const paramName = segment.substring(1);
+                if (!/^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(paramName)) {
+                    throw new Error(
+                        `CoreRoute: Invalid route parameter name ":${paramName}" in "${routePattern}". ` +
+                        `Parameter names must be valid JavaScript identifiers.`
+                    );
+                }
                 paramNames.push(paramName);
                 return `(?<${paramName}>[^\\/]+)`;
-            } else {
-                return segment ? segment.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&') : '';
             }
+            return segment ? segment.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&') : '';
         }).filter(segmentRegex => segmentRegex !== '').join('/');
 
         const regex = regexString === ''
@@ -1032,7 +1033,6 @@ export class CoreRoute {
         }
 
         const coreRes = new CoreRouteResponse(res);
-        this.#applyCorsHeaders(res);
         try {
             const result = this.#notFoundCallback(req, coreRes);
             if (this.#isPromise(result)) {
