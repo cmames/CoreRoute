@@ -17,4 +17,4 @@ export { CoreRoute } from './core-route.js';
 export { MimeTypes } from './mime-type.js';
 export { CoreRouteResponse } from './core-route-response.js';
 export type { MimeTypeMap } from './mime-type.js';
-export type { Route, RouteGroup, CoreRouteRequestHandler, CoreRouteErrorHandler, JsonBodyOptions } from './core-route.js';
+export type { Route, RouteGroup, CoreRouteRequest, CoreRouteRequestHandler, CoreRouteErrorHandler, JsonBodyOptions } from './core-route.js';

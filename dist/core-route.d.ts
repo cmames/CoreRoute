@@ -10,52 +10,29 @@ import * as http from 'http';
 import * as https from 'https';
 import { CoreRouteResponse } from './core-route-response.js';
 /**
- * @module http-augmentation
- * @description Augmentation of the built-in 'http' module to add custom properties.
- *
- * This module augmentation extends the `http.IncomingMessage` interface
- * to include the `params` property (for dynamic route parameters), the
- * `query` property (for query string parameters) and the optional
- * `payload` property (for attaching decoded authentication or middleware data).
+ * Extended HTTP request interface used by CoreRoute handlers and error hooks.
+ * Isolates CoreRoute-specific properties without mutating Node.js's global `http.IncomingMessage`.
+ * @interface
  */
-declare module 'http' {
+export interface CoreRouteRequest extends http.IncomingMessage {
     /**
-     * Interface augmentation for `http.IncomingMessage`.
-     *
-     * Adds `params`, `query`, and `payload` properties to the `IncomingMessage` interface.
+     * Object storing route parameters extracted from the URL path during dynamic routing.
      */
-    interface IncomingMessage {
-        /**
-         * Object storing route parameters extracted from the URL path during dynamic routing.
-         *
-         * @property params
-         * @type {Record<string, string>}
-         */
-        params: Record<string, string>;
-        /**
-         * Object storing query string parameters parsed from the request URL.
-         * Repeated keys are automatically grouped into a string array.
-         *
-         * @property query
-         * @type {Record<string, string | string[]>}
-         */
-        query: Record<string, string | string[]>;
-        /**
-         * Optional parsed request body populated by body-parsing guards such as `CoreRoute.parseJson()`.
-         *
-         * @property [body]
-         * @type {unknown}
-         */
-        body?: unknown;
-        /**
-         * Optional object used by guards or middlewares to attach request-scoped data
-         * (such as a decoded JWT payload or authenticated user details) for downstream handlers.
-         *
-         * @property [payload]
-         * @type {Record<string, unknown>}
-         */
-        payload?: Record<string, unknown>;
-    }
+    params: Record<string, string>;
+    /**
+     * Object storing query string parameters parsed from the request URL.
+     * Repeated keys are automatically grouped into a string array.
+     */
+    query: Record<string, string | string[]>;
+    /**
+     * Optional parsed request body populated by body-parsing guards such as `CoreRoute.parseJson()`.
+     */
+    body?: unknown;
+    /**
+     * Optional object used by guards or middlewares to attach request-scoped data
+     * (such as a decoded JWT payload or authenticated user details) for downstream handlers.
+     */
+    payload?: Record<string, unknown>;
 }
 /**
  * Interface defining the structure of a route.
@@ -102,26 +79,22 @@ export interface RouteGroup {
 }
 /**
  * Type definition for route handler and guard functions in CoreRoute.
- * A CoreRouteRequestHandler processes incoming HTTP requests either as a guard/middleware
- * or as the final route controller sending back a response.
  *
- * @param {http.IncomingMessage} req The incoming HTTP request object.
+ * @param {CoreRouteRequest} req The extended incoming HTTP request object.
  * @param {CoreRouteResponse} res The CoreRoute response object.
- * @returns {void | boolean | Promise<void | boolean>} Returns `false` to stop the handler chain
- *          (for example, when a guard rejects a request), `true` or `void` to continue execution
- *          to the next handler, or a Promise resolving to these values.
+ * @returns {void | boolean | Promise<void | boolean>} Returns `false` to stop the handler chain,
+ *          `true` or `void` to continue execution, or a Promise resolving to these values.
  */
-export type CoreRouteRequestHandler = (req: http.IncomingMessage, res: CoreRouteResponse) => void | boolean | Promise<void | boolean>;
+export type CoreRouteRequestHandler = (req: CoreRouteRequest, res: CoreRouteResponse) => void | boolean | Promise<void | boolean>;
 /**
  * Type definition for global error handler functions in CoreRoute.
- * Invoked when a synchronous or asynchronous exception occurs inside a route handler or guard.
  *
  * @param {unknown} error The thrown or rejected error value.
- * @param {http.IncomingMessage} req The incoming HTTP request object.
+ * @param {CoreRouteRequest} req The extended incoming HTTP request object.
  * @param {CoreRouteResponse} res The CoreRoute response object.
  * @returns {void | Promise<void>}
  */
-export type CoreRouteErrorHandler = (error: unknown, req: http.IncomingMessage, res: CoreRouteResponse) => void | Promise<void>;
+export type CoreRouteErrorHandler = (error: unknown, req: CoreRouteRequest, res: CoreRouteResponse) => void | Promise<void>;
 /**
  * Options for configuring the {@link CoreRoute.parseJson} middleware guard.
  * @interface

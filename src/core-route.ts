@@ -16,57 +16,33 @@ import { CoreRouteResponse } from './core-route-response.js';
 
 
 /**
- * @module http-augmentation
- * @description Augmentation of the built-in 'http' module to add custom properties.
- *
- * This module augmentation extends the `http.IncomingMessage` interface
- * to include the `params` property (for dynamic route parameters), the
- * `query` property (for query string parameters) and the optional
- * `payload` property (for attaching decoded authentication or middleware data).
+ * Extended HTTP request interface used by CoreRoute handlers and error hooks.
+ * Isolates CoreRoute-specific properties without mutating Node.js's global `http.IncomingMessage`.
+ * @interface
  */
-declare module 'http' {
+export interface CoreRouteRequest extends http.IncomingMessage {
     /**
-     * Interface augmentation for `http.IncomingMessage`.
-     *
-     * Adds `params`, `query`, and `payload` properties to the `IncomingMessage` interface.
+     * Object storing route parameters extracted from the URL path during dynamic routing.
      */
-    interface IncomingMessage {
-        /**
-         * Object storing route parameters extracted from the URL path during dynamic routing.
-         *
-         * @property params
-         * @type {Record<string, string>}
-         */
-        params: Record<string, string>;
+    params: Record<string, string>;
 
-        /**
-         * Object storing query string parameters parsed from the request URL.
-         * Repeated keys are automatically grouped into a string array.
-         *
-         * @property query
-         * @type {Record<string, string | string[]>}
-         */
-        query: Record<string, string | string[]>;
+    /**
+     * Object storing query string parameters parsed from the request URL.
+     * Repeated keys are automatically grouped into a string array.
+     */
+    query: Record<string, string | string[]>;
 
-        /**
-         * Optional parsed request body populated by body-parsing guards such as `CoreRoute.parseJson()`.
-         *
-         * @property [body]
-         * @type {unknown}
-         */
-        body?: unknown;
+    /**
+     * Optional parsed request body populated by body-parsing guards such as `CoreRoute.parseJson()`.
+     */
+    body?: unknown;
 
-        /**
-         * Optional object used by guards or middlewares to attach request-scoped data
-         * (such as a decoded JWT payload or authenticated user details) for downstream handlers.
-         *
-         * @property [payload]
-         * @type {Record<string, unknown>}
-         */
-        payload?: Record<string, unknown>;
-    }
+    /**
+     * Optional object used by guards or middlewares to attach request-scoped data
+     * (such as a decoded JWT payload or authenticated user details) for downstream handlers.
+     */
+    payload?: Record<string, unknown>;
 }
-
   
 /**
  * Interface defining the structure of a route.
@@ -115,34 +91,31 @@ export interface RouteGroup {
 
 /**
  * Type definition for route handler and guard functions in CoreRoute.
- * A CoreRouteRequestHandler processes incoming HTTP requests either as a guard/middleware
- * or as the final route controller sending back a response.
  *
- * @param {http.IncomingMessage} req The incoming HTTP request object.
+ * @param {CoreRouteRequest} req The extended incoming HTTP request object.
  * @param {CoreRouteResponse} res The CoreRoute response object.
- * @returns {void | boolean | Promise<void | boolean>} Returns `false` to stop the handler chain
- *          (for example, when a guard rejects a request), `true` or `void` to continue execution
- *          to the next handler, or a Promise resolving to these values.
+ * @returns {void | boolean | Promise<void | boolean>} Returns `false` to stop the handler chain,
+ *          `true` or `void` to continue execution, or a Promise resolving to these values.
  */
 export type CoreRouteRequestHandler = (
-    req: http.IncomingMessage,
+    req: CoreRouteRequest,
     res: CoreRouteResponse
 ) => void | boolean | Promise<void | boolean>;
 
 /**
  * Type definition for global error handler functions in CoreRoute.
- * Invoked when a synchronous or asynchronous exception occurs inside a route handler or guard.
  *
  * @param {unknown} error The thrown or rejected error value.
- * @param {http.IncomingMessage} req The incoming HTTP request object.
+ * @param {CoreRouteRequest} req The extended incoming HTTP request object.
  * @param {CoreRouteResponse} res The CoreRoute response object.
  * @returns {void | Promise<void>}
  */
 export type CoreRouteErrorHandler = (
     error: unknown,
-    req: http.IncomingMessage,
+    req: CoreRouteRequest,
     res: CoreRouteResponse
 ) => void | Promise<void>;
+
 
 /**
  * Options for configuring the {@link CoreRoute.parseJson} middleware guard.
@@ -168,11 +141,7 @@ export interface JsonBodyOptions {
  *<br>
  */
 export class CoreRoute {
-    #gets: Array<{ routePattern: string, regex: RegExp, paramNames: string[], handler:  CoreRouteRequestHandler }>;
-    #puts: Array<{ routePattern: string, regex: RegExp, paramNames: string[], handler:  CoreRouteRequestHandler }>;
-    #posts: Array<{ routePattern: string, regex: RegExp, paramNames: string[], handler:  CoreRouteRequestHandler }>;
-    #deletes: Array<{ routePattern: string, regex: RegExp, paramNames: string[], handler:  CoreRouteRequestHandler }>;
-    #patchs: Array<{ routePattern: string, regex: RegExp, paramNames: string[], handler:  CoreRouteRequestHandler }>;
+    #routes: Map<string, Route[]>;
     #serverInstance: http.Server | https.Server | null;
     #staticFolder: string;
     #isStaticServingEnabled: boolean;
@@ -189,11 +158,13 @@ export class CoreRoute {
      * Initializes route storage and server settings.<br>
      */
     constructor() {
-        this.#gets = [];
-        this.#puts = [];
-        this.#posts = [];
-        this.#deletes = [];
-        this.#patchs = [];
+        this.#routes = new Map<string, Route[]>([
+            ['GET', []],
+            ['PUT', []],
+            ['POST', []],
+            ['DELETE', []],
+            ['PATCH', []]
+        ]);
 
         this.#serverInstance = null;
         this.#staticFolder = '';
@@ -271,14 +242,8 @@ export class CoreRoute {
      *   res.status(200).json({ profile: req.payload });
      * });
      */
-    get(routePattern: string, ...callbacks: CoreRouteRequestHandler[]) {
-        const { regex, paramNames } = this.#pathToRegex(routePattern);
-        this.#gets.push({
-            routePattern: routePattern,
-            regex: regex,
-            paramNames: paramNames,
-            handler: this.#composeHandlers(callbacks)
-        });
+    get(routePattern: string, ...callbacks: CoreRouteRequestHandler[]): void {
+        this.#registerRoute('GET', routePattern, callbacks);
     }
 
     /**
@@ -292,15 +257,9 @@ export class CoreRoute {
      *   res.status(200).json({ message: `Item ${req.params.id} updated` });
      * });
      */
-    put(routePattern: string, ...callbacks : CoreRouteRequestHandler[]) {
-        const { regex, paramNames } = this.#pathToRegex(routePattern);
-        this.#puts.push({
-            routePattern: routePattern,
-            regex: regex,
-            paramNames: paramNames,
-            handler: this.#composeHandlers(callbacks)
-        });
-    } 
+    put(routePattern: string, ...callbacks: CoreRouteRequestHandler[]): void {
+        this.#registerRoute('PUT', routePattern, callbacks);
+    }
 
     /**
      * Defines one or more sequential handler functions for handling POST requests to a specific route.<br>
@@ -313,15 +272,9 @@ export class CoreRoute {
      *   // Handle create item logic
      * });
      */
-    post(routePattern: string, ...callbacks : CoreRouteRequestHandler[]) {
-        const { regex, paramNames } = this.#pathToRegex(routePattern);
-        this.#posts.push({
-            routePattern: routePattern,
-            regex: regex,
-            paramNames: paramNames,
-            handler: this.#composeHandlers(callbacks)
-        });
-    } 
+    post(routePattern: string, ...callbacks: CoreRouteRequestHandler[]): void {
+        this.#registerRoute('POST', routePattern, callbacks);
+    }
 
     /**
      * Defines one or more sequential handler functions for handling DELETE requests to a specific route.<br>
@@ -334,15 +287,9 @@ export class CoreRoute {
      *   // Handle delete item logic
      * });
      */
-    delete(routePattern: string, ...callbacks : CoreRouteRequestHandler[]) {
-        const { regex, paramNames } = this.#pathToRegex(routePattern);
-        this.#deletes.push({
-            routePattern: routePattern,
-            regex: regex,
-            paramNames: paramNames,
-            handler: this.#composeHandlers(callbacks)
-        });
-    } 
+    delete(routePattern: string, ...callbacks: CoreRouteRequestHandler[]): void {
+        this.#registerRoute('DELETE', routePattern, callbacks);
+    }
 
     /**
      * Defines one or more sequential handler functions for handling PATCH requests to a specific route.<br>
@@ -355,15 +302,9 @@ export class CoreRoute {
      *   // Handle partial update item logic
      * });
      */
-    patch(routePattern: string, ...callbacks : CoreRouteRequestHandler[]) {
-        const { regex, paramNames } = this.#pathToRegex(routePattern);
-        this.#patchs.push({
-            routePattern: routePattern,
-            regex: regex,
-            paramNames: paramNames,
-            handler: this.#composeHandlers(callbacks)
-        });
-    } 
+    patch(routePattern: string, ...callbacks: CoreRouteRequestHandler[]): void {
+        this.#registerRoute('PATCH', routePattern, callbacks);
+    }
 
     /**
      * Defines one or more sequential handler functions for handling requests for ALL HTTP methods to a specific route.<br>
@@ -376,12 +317,10 @@ export class CoreRoute {
      *   // Handle request for any HTTP method to /api/items
      * });
      */
-    all(routePattern: string, ...callbacks : CoreRouteRequestHandler[]) {
-        this.get(routePattern, ...callbacks);
-        this.put(routePattern, ...callbacks);
-        this.post(routePattern, ...callbacks);
-        this.delete(routePattern, ...callbacks);
-        this.patch(routePattern, ...callbacks);
+    all(routePattern: string, ...callbacks: CoreRouteRequestHandler[]): void {
+        for (const method of this.#routes.keys()) {
+            this.#registerRoute(method, routePattern, callbacks);
+        }
     }
 
     /**
@@ -611,7 +550,7 @@ export class CoreRoute {
     static parseJson(options: JsonBodyOptions = {}): CoreRouteRequestHandler {
         const maxBytes = options.maxBytes ?? 1_048_576;
 
-        return async (req: http.IncomingMessage, res: CoreRouteResponse): Promise<boolean> => {
+        return async (req: CoreRouteRequest, res: CoreRouteResponse): Promise<boolean> => {
             const contentType = req.headers['content-type'] ?? '';
             if (!contentType.toLowerCase().includes('application/json')) {
                 res.status(415).json({ error: 'Unsupported Media Type: expected application/json' });
@@ -669,6 +608,28 @@ export class CoreRoute {
         };
     }
 
+    /**
+     * Registers a route for a given HTTP method by compiling its pattern
+     * and composing its sequential handlers.
+     *
+     * @private
+     * @param {string} method The HTTP method (GET, PUT, POST, DELETE, PATCH).
+     * @param {string} routePattern The URL pattern for the route.
+     * @param {CoreRouteRequestHandler[]} callbacks One or more handler functions.
+     */
+    #registerRoute(method: string, routePattern: string, callbacks: CoreRouteRequestHandler[]): void {
+        const list = this.#routes.get(method);
+        if (!list) {
+            throw new Error(`CoreRoute: Unsupported HTTP method "${method}".`);
+        }
+        const { regex, paramNames } = this.#pathToRegex(routePattern);
+        list.push({
+            routePattern,
+            regex,
+            paramNames,
+            handler: this.#composeHandlers(callbacks)
+        });
+    }
 
     /**
      * Normalizes and joins a route prefix with a sub-route pattern.
@@ -707,54 +668,16 @@ export class CoreRoute {
     }
 
     /**
-     * Dispatches incoming requests to the appropriate route handler or static file handler.<br>
-     * This method is the core request handler for the HTTP server. It first checks for matching API routes.<br>
-     * If no API route is found and static file serving is enabled, it attempts to serve a static file.<br>
-     *<br>
+     * Dispatches incoming requests to the appropriate route handler or static file handler.
+     * Applies CORS headers once, handles OPTIONS and HEAD requests, returns 405 Method Not Allowed
+     * when a path exists for another HTTP method, and falls back to static serving or 404.
+     *
      * @private
      * @param {http.IncomingMessage} req The incoming HTTP request object.
      * @param {http.ServerResponse} res The HTTP server response object.
      */
-    #dispatch(req: http.IncomingMessage, res: http.ServerResponse) {
+    #dispatch(req: http.IncomingMessage, res: http.ServerResponse): void {
         this.#applyCorsHeaders(res);
-        let routesArray: Route[] | null = null;
-        switch (req.method) {
-            case "GET":
-            case "HEAD":
-                routesArray = this.#gets;
-                break;
-            case "PUT":
-                routesArray = this.#puts;
-                break;
-            case "POST":
-                routesArray = this.#posts;
-                break;
-            case "DELETE":
-                routesArray = this.#deletes;
-                break;
-            case "PATCH":
-                routesArray = this.#patchs;
-                break;
-            case "OPTIONS": {
-                const requestUrl = req.url || '/';
-                let pathname = '/';
-                try {
-                    pathname = new URL(requestUrl, 'http://localhost').pathname;
-                } catch {
-                    this.#errorHandler(res, 400, "Bad Request");
-                    return;
-                }
-
-                const allowedMethods = this.#getAllowedMethods(pathname);
-                if (allowedMethods.length > 0) {
-                    res.setHeader('Allow', [...allowedMethods, 'OPTIONS'].join(', '));
-                }
-                res.writeHead(204);
-                res.end();
-                return;
-            }
-        }
-
 
         const requestUrl = req.url || '/';
         let url: URL;
@@ -765,6 +688,19 @@ export class CoreRoute {
             return;
         }
 
+        const method = req.method || 'GET';
+        if (method === 'OPTIONS') {
+            const allowedMethods = this.#getAllowedMethods(url.pathname);
+            if (allowedMethods.length > 0) {
+                res.setHeader('Allow', [...allowedMethods, 'OPTIONS'].join(', '));
+            }
+            res.writeHead(204);
+            res.end();
+            return;
+        }
+
+        const routesArray = this.#routes.get(method === 'HEAD' ? 'GET' : method) ?? null;
+        const coreReq = req as CoreRouteRequest;
         if (routesArray) {
             for (const route of routesArray) {
                 const routeRegexResult = route.regex.exec(url.pathname);
@@ -783,8 +719,7 @@ export class CoreRoute {
                             return;
                         }
                     }
-                    req.params = params;
-
+                    coreReq.params = params;
 
                     const query: Record<string, string | string[]> = {};
                     for (const [key, value] of url.searchParams.entries()) {
@@ -797,29 +732,37 @@ export class CoreRoute {
                             query[key] = [existing, value];
                         }
                     }
-                    req.query = query;
+                    coreReq.query = query;
 
                     const coreRes = new CoreRouteResponse(res);
-                    this.#applyCorsHeaders(res);
                     try {
-                        const result = route.handler(req, coreRes);
+                        const result = route.handler(coreReq, coreRes);
                         if (this.#isPromise(result)) {
                             result.catch((error: unknown) => {
-                                this.#handleException(error, req, res, coreRes);
+                                this.#handleException(error, coreReq, res, coreRes);
                             });
                         }
                     } catch (error) {
-                        this.#handleException(error, req, res, coreRes);
+                        this.#handleException(error, coreReq, res, coreRes);
                     }
                     return;
                 }
             }
         }
 
+        // Check if the path exists under another HTTP method -> 405 Method Not Allowed
+        const allowedMethods = this.#getAllowedMethods(url.pathname);
+        if (allowedMethods.length > 0) {
+            allowedMethods.push('OPTIONS');
+            res.setHeader('Allow', allowedMethods.join(', '));
+            this.#errorHandler(res, 405, "Method Not Allowed");
+            return;
+        }
+
         if (this.#isStaticServingEnabled) {
-            this.#staticHandler(req, res);
+            this.#staticHandler(coreReq, res);
         } else {
-            this.#handleNotFound(req, res);
+            this.#handleNotFound(coreReq, res);
         }
     }
 
@@ -840,10 +783,10 @@ export class CoreRoute {
      * to prevent directory traversal attacks, then delegates file streaming.<br>
      *<br>
      * @private
-     * @param {http.IncomingMessage} req The incoming HTTP request object.
+     * @param {CoreRouteRequest} req The incoming HTTP request object.
      * @param {http.ServerResponse} res The HTTP server response object.
      */
-    #staticHandler(req: http.IncomingMessage, res: http.ServerResponse) {
+    #staticHandler(req: CoreRouteRequest, res: http.ServerResponse) {
         let pathname: string;
         try {
             const pathWithoutQuery = (req.url || '/').split('?')[0];
@@ -908,7 +851,7 @@ export class CoreRoute {
      * @param {http.IncomingMessage} req The incoming HTTP request object.
      * @param {http.ServerResponse} res The HTTP server response object.
      */
-    #serveFile(filePath: string, stats: fs.Stats, req: http.IncomingMessage, res: http.ServerResponse) {
+    #serveFile(filePath: string, stats: fs.Stats, req: CoreRouteRequest, res: http.ServerResponse) {
         const etag = `W/"${stats.size.toString(16)}-${Math.floor(stats.mtimeMs).toString(16)}"`;
         const lastModified = stats.mtime.toUTCString();
 
@@ -1023,7 +966,7 @@ export class CoreRoute {
             return handlers[0];
         }
 
-        return async (req: http.IncomingMessage, res: CoreRouteResponse) => {
+        return async (req: CoreRouteRequest, res: CoreRouteResponse) => {
             for (const handler of handlers) {
                 const shouldContinue = await handler(req, res);
                 if (res.writableEnded || shouldContinue === false) {
@@ -1042,7 +985,7 @@ export class CoreRoute {
      * @param {http.ServerResponse} res The raw HTTP server response object.
      * @param {CoreRouteResponse} coreRes The wrapped CoreRoute response object.
      */
-    #handleException(error: unknown, req: http.IncomingMessage, res: http.ServerResponse, coreRes: CoreRouteResponse): void {
+    #handleException(error: unknown, req: CoreRouteRequest, res: http.ServerResponse, coreRes: CoreRouteResponse): void {
         if (res.headersSent) {
             return;
         }
@@ -1078,7 +1021,7 @@ export class CoreRoute {
      * @param {http.IncomingMessage} req The incoming HTTP request object.
      * @param {http.ServerResponse} res The raw HTTP server response object.
      */
-    #handleNotFound(req: http.IncomingMessage, res: http.ServerResponse): void {
+    #handleNotFound(req: CoreRouteRequest, res: http.ServerResponse): void {
         if (res.headersSent) {
             return;
         }
@@ -1104,23 +1047,15 @@ export class CoreRoute {
 
     /**
      * Returns the list of HTTP methods registered for a given pathname.
-     * Automatically includes HEAD when GET is matched, and OPTIONS.
+     * Automatically includes HEAD when GET is matched.
      *
      * @private
-     * @param {string} pathname The decoded or raw request pathname.
+     * @param {string} pathname The request pathname.
      * @returns {string[]} Array of allowed HTTP method names.
      */
     #getAllowedMethods(pathname: string): string[] {
-        const methodMap: Array<[string, Route[]]> = [
-            ['GET', this.#gets],
-            ['POST', this.#posts],
-            ['PUT', this.#puts],
-            ['DELETE', this.#deletes],
-            ['PATCH', this.#patchs]
-        ];
-
         const allowed: string[] = [];
-        for (const [method, routes] of methodMap) {
+        for (const [method, routes] of this.#routes.entries()) {
             if (routes.some(route => route.regex.test(pathname))) {
                 allowed.push(method);
                 if (method === 'GET') {

@@ -22,6 +22,7 @@ export type { MimeTypeMap } from './mime-type.js';
 export type { 
     Route,
     RouteGroup,
+    CoreRouteRequest,
     CoreRouteRequestHandler, 
     CoreRouteErrorHandler,
     JsonBodyOptions 
