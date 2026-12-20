@@ -836,18 +836,19 @@ export class CoreRoute {
         });
     }
 
-     /**
-     * Streams a validated static file to the HTTP response with conditional cache headers.
+    /**
+     * Streams a validated static file to the HTTP response with conditional cache headers
+     * and HTTP byte-range support (206 Partial Content).
      * Computes a weak `ETag` and `Last-Modified` header from file metadata and responds with
      * `304 Not Modified` without opening a read stream when the client cache is still valid.
      *
      * @private
      * @param {string} filePath The validated absolute path to the file.
      * @param {fs.Stats} stats File statistics retrieved via `fs.stat`.
-     * @param {http.IncomingMessage} req The incoming HTTP request object.
+     * @param {CoreRouteRequest} req The incoming HTTP request object.
      * @param {http.ServerResponse} res The HTTP server response object.
      */
-    #serveFile(filePath: string, stats: fs.Stats, req: CoreRouteRequest, res: http.ServerResponse) {
+    #serveFile(filePath: string, stats: fs.Stats, req: CoreRouteRequest, res: http.ServerResponse): void {
         const etag = `W/"${stats.size.toString(16)}-${Math.floor(stats.mtimeMs).toString(16)}"`;
         const lastModified = stats.mtime.toUTCString();
 
@@ -870,23 +871,94 @@ export class CoreRoute {
         }
 
         const mimeType = MimeTypes.getType(filePath);
-        const headers = {
+        const baseHeaders: http.OutgoingHttpHeaders = {
             'Content-Type': mimeType,
-            'Content-Length': stats.size,
             'ETag': etag,
-            'Last-Modified': lastModified
+            'Last-Modified': lastModified,
+            'Accept-Ranges': 'bytes'
         };
 
+        const rangeHeader = req.headers.range;
+        let start = 0;
+        let end = stats.size > 0 ? stats.size - 1 : 0;
+        let statusCode = 200;
+
+        if (rangeHeader && stats.size > 0) {
+            const match = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader.trim());
+            if (!match) {
+                res.writeHead(416, {
+                    'Content-Range': `bytes */${stats.size}`,
+                    'Accept-Ranges': 'bytes'
+                });
+                res.end();
+                return;
+            }
+
+            const [, startStr, endStr] = match;
+
+            if (startStr === '' && endStr === '') {
+                res.writeHead(416, {
+                    'Content-Range': `bytes */${stats.size}`,
+                    'Accept-Ranges': 'bytes'
+                });
+                res.end();
+                return;
+            }
+
+            if (startStr === '') {
+                // Suffix byte-range-spec: bytes=-500 (last 500 bytes)
+                const suffixLength = Number(endStr);
+                if (!Number.isSafeInteger(suffixLength) || suffixLength <= 0) {
+                    res.writeHead(416, {
+                        'Content-Range': `bytes */${stats.size}`,
+                        'Accept-Ranges': 'bytes'
+                    });
+                    res.end();
+                    return;
+                }
+                start = Math.max(0, stats.size - suffixLength);
+                end = stats.size - 1;
+            } else {
+                start = Number(startStr);
+                end = endStr === '' ? stats.size - 1 : Number(endStr);
+
+                if (
+                    !Number.isSafeInteger(start) ||
+                    !Number.isSafeInteger(end) ||
+                    start < 0 ||
+                    start >= stats.size ||
+                    end < start
+                ) {
+                    res.writeHead(416, {
+                        'Content-Range': `bytes */${stats.size}`,
+                        'Accept-Ranges': 'bytes'
+                    });
+                    res.end();
+                    return;
+                }
+                end = Math.min(end, stats.size - 1);
+            }
+
+            statusCode = 206;
+            baseHeaders['Content-Range'] = `bytes ${start}-${end}/${stats.size}`;
+            baseHeaders['Content-Length'] = end - start + 1;
+        } else {
+            baseHeaders['Content-Length'] = stats.size;
+        }
+
         if (req.method === 'HEAD') {
-            res.writeHead(200, headers);
+            res.writeHead(statusCode, baseHeaders);
             res.end();
             return;
         }
 
-        const stream = fs.createReadStream(filePath);
+        const stream = stats.size > 0
+            ? fs.createReadStream(filePath, { start, end })
+            : fs.createReadStream(filePath);
+
         stream.on('open', () => {
             if (!res.headersSent) {
-                res.writeHead(200, headers);
+                res.writeHead(statusCode, baseHeaders);
             }
             stream.pipe(res);
         });
@@ -903,7 +975,6 @@ export class CoreRoute {
             }
         });
     }
-
 
     /**
      * Centralized error handler for sending error responses to the client.<br>
