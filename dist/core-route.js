@@ -399,9 +399,9 @@ export class CoreRoute {
             if (contentLengthHeader !== undefined) {
                 const declaredLength = Number(contentLengthHeader);
                 if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+                    res.onFinish(() => req.destroy());
                     res.set('Connection', 'close');
                     res.status(413).json({ error: 'Payload Too Large' });
-                    req.destroy();
                     return false;
                 }
             }
@@ -412,9 +412,9 @@ export class CoreRoute {
                     const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
                     totalBytes += buffer.length;
                     if (totalBytes > maxBytes) {
+                        res.onFinish(() => req.destroy());
                         res.set('Connection', 'close');
                         res.status(413).json({ error: 'Payload Too Large' });
-                        req.destroy();
                         return false;
                     }
                     chunks.push(buffer);

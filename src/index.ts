@@ -19,11 +19,11 @@ export { MimeTypes } from './mime-type.js';
 export { CoreRouteResponse } from './core-route-response.js';
 
 export type { MimeTypeMap } from './mime-type.js';
-export type { 
+export type {
     Route,
     RouteGroup,
     CoreRouteRequest,
-    CoreRouteRequestHandler, 
+    CoreRouteRequestHandler,
     CoreRouteErrorHandler,
-    JsonBodyOptions 
+    JsonBodyOptions
 } from './core-route.js';

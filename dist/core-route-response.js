@@ -153,4 +153,15 @@ export class CoreRouteResponse {
         }
         this.#res.end();
     }
+    /**
+     * Registers a one-time listener invoked when the response has been completely sent to the client.
+     * Useful for safely destroying an incoming request stream after sending an error response (e.g., 413).
+     *
+     * @param {() => void} callback Function to execute once the response finishes flushing.
+     * @returns {this} The instance of the response object for method chaining.
+     */
+    onFinish(callback) {
+        this.#res.once('finish', callback);
+        return this;
+    }
 }

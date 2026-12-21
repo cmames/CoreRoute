@@ -1,5 +1,5 @@
 {
-  "name": "01-simple-api",
+  "name": "04-auth-jwt-group",
   "version": "1.0.0",
   "description": "",
   "main": "server.js",

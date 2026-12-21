@@ -6,7 +6,7 @@
 
 # Interface: CoreRouteRequest
 
-Defined in: [src/core-route.ts:23](https://github.com/cmames/CoreRoute/blob/b44a2c0984eb8199ea2c646fa285a178bdb24d27/src/core-route.ts#L23)
+Defined in: [src/core-route.ts:23](https://github.com/cmames/CoreRoute/blob/7bd805bd004481e2a1ab983c55bc97217b503c09/src/core-route.ts#L23)
 
 Extended HTTP request interface used by CoreRoute handlers and error hooks.
 Isolates CoreRoute-specific properties without mutating Node.js's global `http.IncomingMessage`.
@@ -44,7 +44,7 @@ Since v17.0.0,v16.12.0 - Check `message.destroyed` from <a href="stream.html#cla
 
 > `optional` **body?**: `unknown`
 
-Defined in: [src/core-route.ts:38](https://github.com/cmames/CoreRoute/blob/b44a2c0984eb8199ea2c646fa285a178bdb24d27/src/core-route.ts#L38)
+Defined in: [src/core-route.ts:38](https://github.com/cmames/CoreRoute/blob/7bd805bd004481e2a1ab983c55bc97217b503c09/src/core-route.ts#L38)
 
 Optional parsed request body populated by body-parsing guards such as `CoreRoute.parseJson()`.
 
@@ -302,7 +302,7 @@ v0.1.1
 
 > **params**: `Record`\<`string`, `string`\>
 
-Defined in: [src/core-route.ts:27](https://github.com/cmames/CoreRoute/blob/b44a2c0984eb8199ea2c646fa285a178bdb24d27/src/core-route.ts#L27)
+Defined in: [src/core-route.ts:27](https://github.com/cmames/CoreRoute/blob/7bd805bd004481e2a1ab983c55bc97217b503c09/src/core-route.ts#L27)
 
 Object storing route parameters extracted from the URL path during dynamic routing.
 
@@ -312,7 +312,7 @@ Object storing route parameters extracted from the URL path during dynamic routi
 
 > `optional` **payload?**: `Record`\<`string`, `unknown`\>
 
-Defined in: [src/core-route.ts:44](https://github.com/cmames/CoreRoute/blob/b44a2c0984eb8199ea2c646fa285a178bdb24d27/src/core-route.ts#L44)
+Defined in: [src/core-route.ts:44](https://github.com/cmames/CoreRoute/blob/7bd805bd004481e2a1ab983c55bc97217b503c09/src/core-route.ts#L44)
 
 Optional object used by guards or middlewares to attach request-scoped data
 (such as a decoded JWT payload or authenticated user details) for downstream handlers.
@@ -323,7 +323,7 @@ Optional object used by guards or middlewares to attach request-scoped data
 
 > **query**: `Record`\<`string`, `string` \| `string`[]\>
 
-Defined in: [src/core-route.ts:33](https://github.com/cmames/CoreRoute/blob/b44a2c0984eb8199ea2c646fa285a178bdb24d27/src/core-route.ts#L33)
+Defined in: [src/core-route.ts:33](https://github.com/cmames/CoreRoute/blob/7bd805bd004481e2a1ab983c55bc97217b503c09/src/core-route.ts#L33)
 
 Object storing query string parameters parsed from the request URL.
 Repeated keys are automatically grouped into a string array.

@@ -48,6 +48,7 @@ Written entirely in TypeScript for native ESM, CoreRoute provides an intuitive A
 * **Dynamic Route Parameters and Query Strings:**
   * Define named segments in URL patterns (e.g., `/products/:productId`, `/blog/:category/:postId`) and read them via `req.params`.
   * Access parsed URL query parameters directly via `req.query` (repeated keys are automatically grouped into string arrays).
+  * `req.params` and `req.query` are created with `Object.create(null)` to prevent prototype pollution. Use `Object.hasOwn(req.query, 'key')` instead of `req.query.hasOwnProperty('key')`.
 
 * **Chainable Response Wrapper (`CoreRouteResponse`):**
   * Express-like response helpers including `res.status()`, `res.set()`, `res.type()`, `res.json()`, `res.send()`, and `res.end()`.

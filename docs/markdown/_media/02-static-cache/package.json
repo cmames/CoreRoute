@@ -1,5 +1,5 @@
 {
-  "name": "01-simple-api",
+  "name": "02-static-cache",
   "version": "1.0.0",
   "description": "",
   "main": "server.js",
