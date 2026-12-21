@@ -35,34 +35,33 @@ Written entirely in TypeScript for native ESM, CoreRoute provides an intuitive A
 * **Simplified and Intuitive Routing:**
   * Define routes for all standard HTTP methods: `get`, `post`, `put`, `delete`, `patch`, and `all`.
   * Clean, zero-dependency implementation built directly on Node.js native `http` and `https` modules.
-
+---
 * **Sequential Route Handlers and Guards:**
   * Pass multiple sequential handler functions to any route (e.g., authentication guards before the final controller).
   * Attach request-scoped data (such as decoded JWT claims) to `req.payload` for downstream handlers.
   * Execution stops automatically if a guard ends the response or returns `false`.
-
+---
 * **Dynamic Route Parameters and Query Strings:**
   * Define named segments in URL patterns (e.g., `/products/:productId`, `/blog/:category/:postId`) and read them via `req.params`.
   * Access parsed URL query parameters directly via `req.query` (repeated keys are automatically grouped into string arrays).
   * `req.params` and `req.query` are created with `Object.create(null)` to prevent prototype pollution. Use `Object.hasOwn(req.query, 'key')` instead of `req.query.hasOwnProperty('key')`.
-
-
+---
 * **Chainable Response Wrapper (`CoreRouteResponse`):**
   * Express-like response helpers including `res.status()`, `res.set()`, `res.type()`, `res.json()`, `res.send()`, and `res.end()`.
   * Automatic `Content-Type` inference for strings, JSON objects, and binary `Buffer` payloads using magic number detection.
-
+---
 * **Hardened Static File Serving and Request Handling:**
   * Serve static assets from a local directory with a single call (`router.serveStaticFiles('./public')`).
   * Automatic `index.html` resolution for directories and MIME type mapping.
   * Built-in protection against directory traversal attacks (`../`), null bytes, malformed URLs, and hidden dotfiles (such as `.env` or `.htaccess`).
   * Safe error handling that logs internal exceptions server-side without leaking stack traces or internal details to clients.
   * Built-in JSON body parser (`CoreRoute.parseJson({ maxBytes })`) with `Content-Type` validation (`415`), early `Content-Length` rejection, and stream termination (`413`) when the size limit is exceeded (default: 1 MiB).
-
-
+  * Default server timeouts (`headersTimeout`: 10s, `requestTimeout`: 30s, `keepAliveTimeout`: 5s) configured in `listen()` to mitigate Slowloris attacks (customizable via `getServerInstance()`).
+---
 * **Built-in CORS and HTTPS Support:**
   * Sensible default CORS headers customizable globally via `setCors()` and inspectable via `getCors()`.
   * Native HTTPS support by passing `https.ServerOptions` to `listen()`.
-
+---
 * **Graceful Server Shutdown:**
   * Stop accepting new connections and close the server cleanly with `await router.close()` (pass `true` to forcefully close active keep-alive connections via `closeAllConnections()`).
 
@@ -258,7 +257,7 @@ You can then modify the source code, **ensuring you run linting and tests after 
 
 [back](#table-of-contents)
 
-For detailed API documentation, please refer to the generated documentation in the [**docs**](./docs/markdown/) folder of this npm package after installation. You can find information about all classes, methods, and types available in CoreRoute within the documentation.
+For detailed API documentation, please refer to the generated documentation in the **docs** folders on Github ([markdown](./docs/markdown/globals.md) or [html](./docs/html/index.html)). You can find information about all classes, methods, and types available in CoreRoute within the documentation.
 
 ## Maintenance
 
