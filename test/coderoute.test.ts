@@ -409,4 +409,106 @@ describe('CoreRoute', () => {
             expect(res.status).toBe(400);
         });
     });
+
+    describe('Sécurité, Range et validation', () => {
+        beforeEach(() => {
+            router.serveStaticFiles(staticDir);
+        });
+
+        test('lève une erreur si un nom de paramètre de route est invalide', () => {
+            expect(() => router.get('/users/:user-id', (_req, res) => res.end())).toThrow(
+                'Invalid route parameter name'
+            );
+        });
+
+        test('normalise le point initial dans MimeTypes / res.type()', async () => {
+            router.get('/type-dot', (_req, res) => res.type('.json').send('{"ok":true}'));
+            const res = await request(port, { path: '/type-dot' });
+            expect(res.headers['content-type']).toBe('application/json');
+        });
+
+        test('crée req.params et req.query sans prototype (anti Prototype Pollution)', async () => {
+            router.get('/proto/:id', (req, res) => {
+                res.json({
+                    paramsNullProto: Object.getPrototypeOf(req.params) === null,
+                    queryNullProto: Object.getPrototypeOf(req.query) === null,
+                    hasOwn: Object.hasOwn(req.query, '__proto__')
+                });
+            });
+
+            const res = await request(port, { path: '/proto/1?__proto__=polluted' });
+            expect(JSON.parse(res.body)).toEqual({
+                paramsNullProto: true,
+                queryNullProto: true,
+                hasOwn: true
+            });
+        });
+
+        test('envoie X-Content-Type-Options: nosniff sur les réponses', async () => {
+            router.get('/api/nosniff', (_req, res) => res.json({ ok: true }));
+
+            const apiRes = await request(port, { path: '/api/nosniff' });
+            expect(apiRes.headers['x-content-type-options']).toBe('nosniff');
+
+            const staticRes = await request(port, { path: '/hello.txt' });
+            expect(staticRes.headers['x-content-type-options']).toBe('nosniff');
+        });
+
+        test('supporte les requêtes Range (206 Partial Content) et rejette les plages invalides (416)', async () => {
+            const partial = await request(port, {
+                path: '/hello.txt',
+                headers: { Range: 'bytes=0-4' }
+            });
+            expect(partial.status).toBe(206);
+            expect(partial.headers['accept-ranges']).toBe('bytes');
+            expect(partial.headers['content-range']).toBe('bytes 0-4/12');
+            expect(partial.body).toBe('Hello');
+
+            const invalid = await request(port, {
+                path: '/hello.txt',
+                headers: { Range: 'bytes=999-1000' }
+            });
+            expect(invalid.status).toBe(416);
+        });
+
+        test('bloque les liens symboliques sortant du dossier statique (403)', async () => {
+            const outsideFile = path.join(os.tmpdir(), 'coreroute-outside-secret.txt');
+            const symlinkPath = path.join(staticDir, 'escape-link.txt');
+            fs.writeFileSync(outsideFile, 'TOP SECRET', 'utf8');
+            try {
+                fs.symlinkSync(outsideFile, symlinkPath);
+                const res = await request(port, { path: '/escape-link.txt' });
+                expect(res.status).toBe(403);
+            } finally {
+                if (fs.existsSync(symlinkPath)) fs.unlinkSync(symlinkPath);
+                if (fs.existsSync(outsideFile)) fs.unlinkSync(outsideFile);
+            }
+        });
+
+        test('rejette les caractères de contrôle (CRLF) dans res.redirect()', async () => {
+            router.onError((err, _req, res) => {
+                res.status(500).json({ error: err instanceof Error ? err.message : 'err' });
+            });
+            router.get('/bad-redirect', (_req, res) => {
+                res.redirect('/ok\r\nSet-Cookie: hacked=1');
+            });
+
+            const res = await request(port, { path: '/bad-redirect' });
+            expect(res.status).toBe(500);
+            expect(JSON.parse(res.body).error).toContain('control characters');
+        });
+
+        test('configure les timeouts Slowloris par défaut dans listen()', () => {
+            const server = router.getServerInstance();
+            expect(server?.headersTimeout).toBe(10_000);
+            expect(server?.requestTimeout).toBe(30_000);
+            expect(server?.keepAliveTimeout).toBe(5_000);
+        });
+
+        test('ferme proprement le serveur avec await router.close()', async () => {
+            await expect(router.close()).resolves.toBeUndefined();
+            expect(router.getServerInstance()).toBeNull();
+        });
+    });
+
 });

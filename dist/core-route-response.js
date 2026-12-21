@@ -146,12 +146,18 @@ export class CoreRouteResponse {
      * Redirects the client to the specified URL with an HTTP redirect status code.
      * Uses the explicitly passed status code, or a previously set status via `res.status()`,
      * or defaults to `302 Found`.
+     * Rejects URLs containing control characters (such as CR/LF) to prevent header injection.
+     * Note: when redirecting based on user input, validate the target against an allowlist
+     * or restrict it to relative paths starting with a single `/` to prevent open redirects.
      *
      * @param {string} url The target URL or relative path for the `Location` header.
      * @param {number} [statusCode] The HTTP redirect status code (e.g., 301, 302, 303, 307, 308).
      * @returns {void}
      */
     redirect(url, statusCode) {
+        if (/[\r\n\0]/.test(url)) {
+            throw new Error('CoreRoute: Invalid redirect URL containing control characters.');
+        }
         const finalStatusCode = statusCode ?? (this.#hasCustomStatus ? this.#res.statusCode : 302);
         if (!this.#res.headersSent) {
             this.set('Location', url);

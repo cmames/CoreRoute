@@ -51,15 +51,16 @@ Written entirely in TypeScript for native ESM, CoreRoute provides an intuitive A
   * `req.params` and `req.query` are created with `Object.create(null)` to prevent prototype pollution. Use `Object.hasOwn(req.query, 'key')` instead of `req.query.hasOwnProperty('key')`.
 ---
 * **Chainable Response Wrapper (`CoreRouteResponse`):**
-  * Express-like response helpers including `res.status()`, `res.set()`, `res.type()`, `res.json()`, `res.send()`, and `res.end()`.
+  * Express-like response helpers including `res.status()`, `res.set()`, `res.type()`, `res.json()`, `res.send()`, `res.redirect()`, `res.onFinish()` and `res.end()`.
   * Automatic `Content-Type` inference for strings, JSON objects, and binary `Buffer` payloads using magic number detection.
 ---
 * **Hardened Static File Serving and Request Handling:**
   * Serve static assets from a local directory with a single call (`router.serveStaticFiles('./public')`).
-  * Automatic `index.html` resolution for directories and MIME type mapping.
-  * Built-in protection against directory traversal attacks (`../`), null bytes, malformed URLs, and hidden dotfiles (such as `.env` or `.htaccess`).
+  * Automatic `index.html` resolution for directories, MIME type mapping, and HTTP `Range` request support (`206 Partial Content`, `416 Range Not Satisfiable`) for progressive media streaming.
+  * Default `X-Content-Type-Options: nosniff` header set on static files, error responses, `res.json()`, and `res.send()` to prevent MIME sniffing.
+  * Built-in protection against directory traversal attacks (`../`), symlink escapes (`fs.realpath()`), null bytes, malformed URLs, and hidden dotfiles (such as `.env` or `.htaccess`).
   * Safe error handling that logs internal exceptions server-side without leaking stack traces or internal details to clients.
-  * Built-in JSON body parser (`CoreRoute.parseJson({ maxBytes })`) with `Content-Type` validation (`415`), early `Content-Length` rejection, and stream termination (`413`) when the size limit is exceeded (default: 1 MiB).
+  * Built-in JSON body parser (`CoreRoute.parseJson({ maxBytes })`) with `Content-Type` validation (`415`), early `Content-Length` rejection, and graceful stream termination via `res.onFinish()` after the `413` response flushes (default: 1 MiB).
   * Default server timeouts (`headersTimeout`: 10s, `requestTimeout`: 30s, `keepAliveTimeout`: 5s) configured in `listen()` to mitigate Slowloris attacks (customizable via `getServerInstance()`).
 ---
 * **Built-in CORS and HTTPS Support:**
@@ -133,8 +134,8 @@ router.listen(3000, () => {
 });
 
 // Graceful shutdown example
-process.on('SIGINT', () => {
-    router.close();
+process.on('SIGINT', async () => {
+    await router.close();
     console.log('Server closed.');
 });
 ```
@@ -236,7 +237,7 @@ If you are a developer and want to build CoreRoute from source, follow these ste
     ```
     This command will execute ESLint with the project's configuration.  **The build process also includes linting, ensuring that only code passing ESLint checks is built.**
 
-5.  **Build the TypeScript code:**
+4.  **Build the TypeScript code:**
 
     Once you have passed the linting, you can compile the TypeScript source code into JavaScript. Run the build script defined in `package.json`:
 
@@ -246,7 +247,7 @@ If you are a developer and want to build CoreRoute from source, follow these ste
 
     This command will typically use the TypeScript compiler (`tsc`) to generate the JavaScript files in the `dist` directory.  **Note that the build script typically includes a linting step before compilation.**
 
-6.  **Generate documentation (optional):**
+5.  **Generate documentation (optional):**
 
     To generate the API documentation in Markdown format, you can use the `docs` script:
 
@@ -261,7 +262,7 @@ You can then modify the source code, **ensuring you run linting and tests after 
 
 [back](#table-of-contents)
 
-For detailed API documentation, please refer to the generated documentation in the **docs** folders on Github ([markdown](./docs/markdown/globals.md) or [html](_media/index.html)). You can find information about all classes, methods, and types available in CoreRoute within the documentation.
+For detailed API documentation, please refer to the generated documentation in the [**docs**](https://github.com/cmames/CoreRoute/blob/main/docs/markdown/globals.md) folders on Github. You can find information about all classes, methods, and types available in CoreRoute within the documentation.
 
 ## Maintenance
 

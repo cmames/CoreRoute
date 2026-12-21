@@ -818,25 +818,54 @@ export class CoreRoute {
             return;
         }
 
-        fs.stat(resolvedPath, (statErr, stats) => {
-            if (statErr) {
+        // Resolve symlinks on both the static root and target path
+        fs.realpath(resolvedRoot, (rootErr, realRoot) => {
+            if (rootErr) {
                 this.#handleNotFound(req, res);
                 return;
             }
 
-            if (stats.isDirectory()) {
-                const indexPath = path.join(resolvedPath, 'index.html');
-                fs.stat(indexPath, (indexStatErr, indexStats) => {
-                    if (!indexStatErr && indexStats.isFile()) {
-                        this.#serveFile(indexPath, indexStats, req, res);
+            fs.realpath(resolvedPath, (pathErr, realPath) => {
+                if (pathErr) {
+                    this.#handleNotFound(req, res);
+                    return;
+                }
+
+                if (realPath !== realRoot && !realPath.startsWith(realRoot + path.sep)) {
+                    this.#errorHandler(res, 403, "Forbidden");
+                    return;
+                }
+
+                fs.stat(realPath, (statErr, stats) => {
+                    if (statErr) {
+                        this.#handleNotFound(req, res);
+                        return;
+                    }
+
+                    if (stats.isDirectory()) {
+                        const indexPath = path.join(realPath, 'index.html');
+                        fs.realpath(indexPath, (indexRealErr, realIndexPath) => {
+                            if (indexRealErr || (realIndexPath !== realRoot && !realIndexPath.startsWith(realRoot + path.sep))) {
+                                this.#handleNotFound(req, res);
+                                return;
+                            }
+                            fs.stat(realIndexPath, (indexStatErr, indexStats) => {
+                                if (!indexStatErr && indexStats.isFile()) {
+                                    this.#serveFile(realIndexPath, indexStats, req, res);
+                                } else {
+                                    this.#handleNotFound(req, res);
+                                }
+                            });
+                        });
+                    } else if (stats.isFile()) {
+                        this.#serveFile(realPath, stats, req, res);
                     } else {
                         this.#handleNotFound(req, res);
                     }
                 });
-            } else {
-                this.#serveFile(resolvedPath, stats, req, res);
-            }
+            });
         });
+
     }
 
     /**
