@@ -94,6 +94,9 @@ export class CoreRouteResponse {
         const payload = JSON.stringify(data, replacer, space);
 
         if (!this.#res.headersSent) {
+            if (!this.#res.getHeader('X-Content-Type-Options')) {
+                this.set('X-Content-Type-Options', 'nosniff');
+            }
             if (!this.#res.getHeader('Content-Type')) {
                 this.set('Content-Type', 'application/json');
             }
@@ -132,7 +135,10 @@ export class CoreRouteResponse {
         }
 
         if (!this.#res.headersSent) {
-            if (!hasContentType) {
+            if (!this.#res.getHeader('X-Content-Type-Options')) {
+                this.set('X-Content-Type-Options', 'nosniff');
+            }
+            if (!this.#res.getHeader('Content-Type')) {
                 this.set('Content-Type', contentType);
             }
             this.#res.writeHead(this.#res.statusCode);
