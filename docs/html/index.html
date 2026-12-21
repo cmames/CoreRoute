@@ -58,6 +58,7 @@
 <ul>
 <li>Define named segments in URL patterns (e.g., <code>/products/:productId</code>, <code>/blog/:category/:postId</code>) and read them via <code>req.params</code>.</li>
 <li>Access parsed URL query parameters directly via <code>req.query</code> (repeated keys are automatically grouped into string arrays).</li>
+<li><code>req.params</code> and <code>req.query</code> are created with <code>Object.create(null)</code> to prevent prototype pollution. Use <code>Object.hasOwn(req.query, 'key')</code> instead of <code>req.query.hasOwnProperty('key')</code>.</li>
 </ul>
 </li>
 <li>
