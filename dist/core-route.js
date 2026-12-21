@@ -699,7 +699,8 @@ export class CoreRoute {
             'Content-Type': mimeType,
             'ETag': etag,
             'Last-Modified': lastModified,
-            'Accept-Ranges': 'bytes'
+            'Accept-Ranges': 'bytes',
+            'X-Content-Type-Options': 'nosniff'
         };
         const rangeHeader = req.headers.range;
         let start = 0;
@@ -800,7 +801,10 @@ export class CoreRoute {
      * @param {string} message The error message to send in the response body.
      */
     #errorHandler(res, httpCode, message) {
-        res.writeHead(httpCode, { 'Content-Type': 'text/plain' });
+        res.writeHead(httpCode, {
+            'Content-Type': 'text/plain',
+            'X-Content-Type-Options': 'nosniff'
+        });
         res.end(message);
     }
     /**

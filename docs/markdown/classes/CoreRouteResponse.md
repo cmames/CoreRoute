@@ -6,7 +6,7 @@
 
 # Class: CoreRouteResponse
 
-Defined in: [src/core-route-response.ts:9](https://github.com/cmames/CoreRoute/blob/68a105fef4b327ec48ae95ac4b7513c04f02c6cd/src/core-route-response.ts#L9)
+Defined in: [src/core-route-response.ts:9](https://github.com/cmames/CoreRoute/blob/700a140376d25ec8371a9d666d24e8c8295a1580/src/core-route-response.ts#L9)
 
 A wrapper class for http.ServerResponse to provide a more convenient and chainable API.
 This class encapsulates the standard Node.js response object, exposing a simplified
@@ -18,7 +18,7 @@ set of methods similar to Express.
 
 > **new CoreRouteResponse**(`res`): `CoreRouteResponse`
 
-Defined in: [src/core-route-response.ts:30](https://github.com/cmames/CoreRoute/blob/68a105fef4b327ec48ae95ac4b7513c04f02c6cd/src/core-route-response.ts#L30)
+Defined in: [src/core-route-response.ts:30](https://github.com/cmames/CoreRoute/blob/700a140376d25ec8371a9d666d24e8c8295a1580/src/core-route-response.ts#L30)
 
 #### Parameters
 
@@ -38,7 +38,7 @@ Defined in: [src/core-route-response.ts:30](https://github.com/cmames/CoreRoute/
 
 > **get** **headersSent**(): `boolean`
 
-Defined in: [src/core-route-response.ts:18](https://github.com/cmames/CoreRoute/blob/68a105fef4b327ec48ae95ac4b7513c04f02c6cd/src/core-route-response.ts#L18)
+Defined in: [src/core-route-response.ts:18](https://github.com/cmames/CoreRoute/blob/700a140376d25ec8371a9d666d24e8c8295a1580/src/core-route-response.ts#L18)
 
 Indicates whether the response headers have been sent.
 This property is read-only.
@@ -57,7 +57,7 @@ True if headers have been sent, otherwise false.
 
 > **get** **writableEnded**(): `boolean`
 
-Defined in: [src/core-route-response.ts:26](https://github.com/cmames/CoreRoute/blob/68a105fef4b327ec48ae95ac4b7513c04f02c6cd/src/core-route-response.ts#L26)
+Defined in: [src/core-route-response.ts:26](https://github.com/cmames/CoreRoute/blob/700a140376d25ec8371a9d666d24e8c8295a1580/src/core-route-response.ts#L26)
 
 Indicates whether the response stream has been ended.
 
@@ -73,7 +73,7 @@ True if the response has ended, otherwise false.
 
 > **end**(): `void`
 
-Defined in: [src/core-route-response.ts:147](https://github.com/cmames/CoreRoute/blob/68a105fef4b327ec48ae95ac4b7513c04f02c6cd/src/core-route-response.ts#L147)
+Defined in: [src/core-route-response.ts:153](https://github.com/cmames/CoreRoute/blob/700a140376d25ec8371a9d666d24e8c8295a1580/src/core-route-response.ts#L153)
 
 Ends the response process without sending any data.
 
@@ -87,7 +87,7 @@ Ends the response process without sending any data.
 
 > **json**\<`T`\>(`data`, `replacer?`, `space?`): `void`
 
-Defined in: [src/core-route-response.ts:89](https://github.com/cmames/CoreRoute/blob/68a105fef4b327ec48ae95ac4b7513c04f02c6cd/src/core-route-response.ts#L89)
+Defined in: [src/core-route-response.ts:89](https://github.com/cmames/CoreRoute/blob/700a140376d25ec8371a9d666d24e8c8295a1580/src/core-route-response.ts#L89)
 
 Sends a JSON response. Automatically sets the Content-Type header to 'application/json'
 if it has not already been set. Serializes the payload before writing headers so that
@@ -129,7 +129,7 @@ Optional indentation for pretty-printing.
 
 > **onFinish**(`callback`): `this`
 
-Defined in: [src/core-route-response.ts:179](https://github.com/cmames/CoreRoute/blob/68a105fef4b327ec48ae95ac4b7513c04f02c6cd/src/core-route-response.ts#L179)
+Defined in: [src/core-route-response.ts:185](https://github.com/cmames/CoreRoute/blob/700a140376d25ec8371a9d666d24e8c8295a1580/src/core-route-response.ts#L185)
 
 Registers a one-time listener invoked when the response has been completely sent to the client.
 Useful for safely destroying an incoming request stream after sending an error response (e.g., 413).
@@ -154,7 +154,7 @@ The instance of the response object for method chaining.
 
 > **redirect**(`url`, `statusCode?`): `void`
 
-Defined in: [src/core-route-response.ts:163](https://github.com/cmames/CoreRoute/blob/68a105fef4b327ec48ae95ac4b7513c04f02c6cd/src/core-route-response.ts#L163)
+Defined in: [src/core-route-response.ts:169](https://github.com/cmames/CoreRoute/blob/700a140376d25ec8371a9d666d24e8c8295a1580/src/core-route-response.ts#L169)
 
 Redirects the client to the specified URL with an HTTP redirect status code.
 Uses the explicitly passed status code, or a previously set status via `res.status()`,
@@ -184,7 +184,7 @@ The HTTP redirect status code (e.g., 301, 302, 303, 307, 308).
 
 > **send**(`data`): `void`
 
-Defined in: [src/core-route-response.ts:110](https://github.com/cmames/CoreRoute/blob/68a105fef4b327ec48ae95ac4b7513c04f02c6cd/src/core-route-response.ts#L110)
+Defined in: [src/core-route-response.ts:113](https://github.com/cmames/CoreRoute/blob/700a140376d25ec8371a9d666d24e8c8295a1580/src/core-route-response.ts#L113)
 
 Sends a generic response with a flexible data type.
 
@@ -206,7 +206,7 @@ The data to be sent.
 
 > **set**(`field`, `value?`): `this`
 
-Defined in: [src/core-route-response.ts:53](https://github.com/cmames/CoreRoute/blob/68a105fef4b327ec48ae95ac4b7513c04f02c6cd/src/core-route-response.ts#L53)
+Defined in: [src/core-route-response.ts:53](https://github.com/cmames/CoreRoute/blob/700a140376d25ec8371a9d666d24e8c8295a1580/src/core-route-response.ts#L53)
 
 Sets a single response header or multiple headers.
 
@@ -236,7 +236,7 @@ The instance of the response object for method chaining.
 
 > **status**(`code`): `this`
 
-Defined in: [src/core-route-response.ts:39](https://github.com/cmames/CoreRoute/blob/68a105fef4b327ec48ae95ac4b7513c04f02c6cd/src/core-route-response.ts#L39)
+Defined in: [src/core-route-response.ts:39](https://github.com/cmames/CoreRoute/blob/700a140376d25ec8371a9d666d24e8c8295a1580/src/core-route-response.ts#L39)
 
 Sets the HTTP status code for the response.
 
@@ -260,7 +260,7 @@ The instance of the response object for method chaining.
 
 > **type**(`type`): `this`
 
-Defined in: [src/core-route-response.ts:72](https://github.com/cmames/CoreRoute/blob/68a105fef4b327ec48ae95ac4b7513c04f02c6cd/src/core-route-response.ts#L72)
+Defined in: [src/core-route-response.ts:72](https://github.com/cmames/CoreRoute/blob/700a140376d25ec8371a9d666d24e8c8295a1580/src/core-route-response.ts#L72)
 
 Sets the Content-Type HTTP header using a file extension.
 
