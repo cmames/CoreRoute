@@ -258,7 +258,7 @@ You can then modify the source code, **ensuring you run linting and tests after 
 
 [back](#table-of-contents)
 
-For detailed API documentation, please refer to the generated documentation in the [**docs**](https://github.com/cmames/CoreRoute/blob/main/docs/markdown/globals.md) folders on Github. You can find information about all classes, methods, and types available in CoreRoute within the documentation.
+For detailed API documentation, please refer to the generated documentation in the [**docs**](https://github.com/cmames/CoreRoute/blob/main/docs/markdown/globals.md) folders on Github or [**httml**](https://cmames.github.io/CoreRoute/html/index.html). You can find information about all classes, methods, and types available in CoreRoute within the documentation.
 
 ## Maintenance
 
