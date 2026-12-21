@@ -298,6 +298,10 @@ export class CoreRoute {
             server = http.createServer(this.#dispatch.bind(this));
         }
         this.#serverInstance = server;
+        // Harden server against Slowloris attacks and stalled connections
+        server.headersTimeout = 10_000; // 10s max to receive complete HTTP headers
+        server.requestTimeout = 30_000; // 30s max for the entire request (headers + body)
+        server.keepAliveTimeout = 5_000; // 5s max idle time on keep-alive connections
         this.#serverInstance.on('error', (error) => {
             console.error('CoreRoute - Server startup error:', error.message);
         });

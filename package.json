@@ -1,6 +1,6 @@
 {
   "name": "coreroute",
-  "version": "1.8.5",
+  "version": "1.8.6",
   "description": "A simplified HTTP Router class for Node.js applications",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -58,7 +58,6 @@
   },
   "files": [
     "dist",
-    "docs",
     "README.md",
     "LICENSE"
   ]

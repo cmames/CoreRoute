@@ -8,7 +8,7 @@
 
 > **CoreRouteErrorHandler** = (`error`, `req`, `res`) => `void` \| `Promise`\<`void`\>
 
-Defined in: [src/core-route.ts:113](https://github.com/cmames/CoreRoute/blob/7bd805bd004481e2a1ab983c55bc97217b503c09/src/core-route.ts#L113)
+Defined in: [src/core-route.ts:113](https://github.com/cmames/CoreRoute/blob/68a105fef4b327ec48ae95ac4b7513c04f02c6cd/src/core-route.ts#L113)
 
 Type definition for global error handler functions in CoreRoute.
 

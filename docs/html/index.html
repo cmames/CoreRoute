@@ -38,55 +38,67 @@
 <h2 id="features" class="tsd-anchor-link">Features<a href="#features" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
 <p><a href="#table-of-contents">back</a></p>
 <ul>
-<li>
-<p><strong>Simplified and Intuitive Routing:</strong></p>
+<li><strong>Simplified and Intuitive Routing:</strong>
 <ul>
 <li>Define routes for all standard HTTP methods: <code>get</code>, <code>post</code>, <code>put</code>, <code>delete</code>, <code>patch</code>, and <code>all</code>.</li>
 <li>Clean, zero-dependency implementation built directly on Node.js native <code>http</code> and <code>https</code> modules.</li>
 </ul>
 </li>
-<li>
-<p><strong>Sequential Route Handlers and Guards:</strong></p>
+</ul>
+<hr>
+<ul>
+<li><strong>Sequential Route Handlers and Guards:</strong>
 <ul>
 <li>Pass multiple sequential handler functions to any route (e.g., authentication guards before the final controller).</li>
 <li>Attach request-scoped data (such as decoded JWT claims) to <code>req.payload</code> for downstream handlers.</li>
 <li>Execution stops automatically if a guard ends the response or returns <code>false</code>.</li>
 </ul>
 </li>
-<li>
-<p><strong>Dynamic Route Parameters and Query Strings:</strong></p>
+</ul>
+<hr>
+<ul>
+<li><strong>Dynamic Route Parameters and Query Strings:</strong>
 <ul>
 <li>Define named segments in URL patterns (e.g., <code>/products/:productId</code>, <code>/blog/:category/:postId</code>) and read them via <code>req.params</code>.</li>
 <li>Access parsed URL query parameters directly via <code>req.query</code> (repeated keys are automatically grouped into string arrays).</li>
 <li><code>req.params</code> and <code>req.query</code> are created with <code>Object.create(null)</code> to prevent prototype pollution. Use <code>Object.hasOwn(req.query, 'key')</code> instead of <code>req.query.hasOwnProperty('key')</code>.</li>
 </ul>
 </li>
-<li>
-<p><strong>Chainable Response Wrapper (<code>CoreRouteResponse</code>):</strong></p>
+</ul>
+<hr>
+<ul>
+<li><strong>Chainable Response Wrapper (<code>CoreRouteResponse</code>):</strong>
 <ul>
 <li>Express-like response helpers including <code>res.status()</code>, <code>res.set()</code>, <code>res.type()</code>, <code>res.json()</code>, <code>res.send()</code>, and <code>res.end()</code>.</li>
 <li>Automatic <code>Content-Type</code> inference for strings, JSON objects, and binary <code>Buffer</code> payloads using magic number detection.</li>
 </ul>
 </li>
-<li>
-<p><strong>Hardened Static File Serving and Request Handling:</strong></p>
+</ul>
+<hr>
+<ul>
+<li><strong>Hardened Static File Serving and Request Handling:</strong>
 <ul>
 <li>Serve static assets from a local directory with a single call (<code>router.serveStaticFiles('./public')</code>).</li>
 <li>Automatic <code>index.html</code> resolution for directories and MIME type mapping.</li>
 <li>Built-in protection against directory traversal attacks (<code>../</code>), null bytes, malformed URLs, and hidden dotfiles (such as <code>.env</code> or <code>.htaccess</code>).</li>
 <li>Safe error handling that logs internal exceptions server-side without leaking stack traces or internal details to clients.</li>
 <li>Built-in JSON body parser (<code>CoreRoute.parseJson({ maxBytes })</code>) with <code>Content-Type</code> validation (<code>415</code>), early <code>Content-Length</code> rejection, and stream termination (<code>413</code>) when the size limit is exceeded (default: 1 MiB).</li>
+<li>Default server timeouts (<code>headersTimeout</code>: 10s, <code>requestTimeout</code>: 30s, <code>keepAliveTimeout</code>: 5s) configured in <code>listen()</code> to mitigate Slowloris attacks (customizable via <code>getServerInstance()</code>).</li>
 </ul>
 </li>
-<li>
-<p><strong>Built-in CORS and HTTPS Support:</strong></p>
+</ul>
+<hr>
+<ul>
+<li><strong>Built-in CORS and HTTPS Support:</strong>
 <ul>
 <li>Sensible default CORS headers customizable globally via <code>setCors()</code> and inspectable via <code>getCors()</code>.</li>
 <li>Native HTTPS support by passing <code>https.ServerOptions</code> to <code>listen()</code>.</li>
 </ul>
 </li>
-<li>
-<p><strong>Graceful Server Shutdown:</strong></p>
+</ul>
+<hr>
+<ul>
+<li><strong>Graceful Server Shutdown:</strong>
 <ul>
 <li>Stop accepting new connections and close the server cleanly with <code>await router.close()</code> (pass <code>true</code> to forcefully close active keep-alive connections via <code>closeAllConnections()</code>).</li>
 </ul>
@@ -170,7 +182,7 @@
 <p>You can then modify the source code, <strong>ensuring you run linting and tests after your changes</strong>, rebuild, and test your changes further.  If you intend to contribute back to the project, please follow the contribution guidelines (if any) outlined in the repository.</p>
 <h2 id="documentation" class="tsd-anchor-link">Documentation<a href="#documentation" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
 <p><a href="#table-of-contents">back</a></p>
-<p>For detailed API documentation, please refer to the generated documentation in the <a href="media/markdown"><strong>docs</strong></a> folder of this npm package after installation. You can find information about all classes, methods, and types available in CoreRoute within the documentation.</p>
+<p>For detailed API documentation, please refer to the generated documentation in the <strong>docs</strong> folders on Github (<a href="media/globals.md">markdown</a> or <a href="./docs/html/index.html">html</a>). You can find information about all classes, methods, and types available in CoreRoute within the documentation.</p>
 <h2 id="maintenance" class="tsd-anchor-link">Maintenance<a href="#maintenance" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
 <p><a href="#table-of-contents">back</a></p>
 <p>CoreRoute is intentionally minimal and zero-dependency. Infrequent commits reflect stability rather than abandonment: compatibility with Node.js LTS releases and <code>devDependencies</code> updates are checked automatically via CI, and issues or pull requests are actively reviewed.</p>
