@@ -12,6 +12,8 @@
 
 CoreRoute is a zero-dependency HTTP and HTTPS router for Node.js applications. Designed for projects, microservices, and prototypes that need clean routing, sequential route guards, and static file serving without the overhead of heavy frameworks.
 
+CoreRoute has zero third-party dependencies and relies exclusively on Node.js built-in modules (`http`, `https`, `fs`, `path` and `pipeline`). Automated security scanner warnings (such as Socket.dev alerts for network or filesystem access) reflect the use of these native modules required for routing and static file serving.
+
 Written entirely in TypeScript for native ESM, CoreRoute provides an intuitive API for all standard HTTP methods, dynamic URL parameters, chainable responses with automatic MIME detection, CORS configuration, and graceful server shutdown.
 
 ## Table of Contents
@@ -185,12 +187,12 @@ router.listen(3000, () => {
 
 [back](#table-of-contents)
 
-Ready-to-run examples are available in the [`examples/`](./examples/) directory. Each example includes a minimal interactive web page to send requests and inspect responses directly in your browser.
+Ready-to-run examples are available in the [`examples/`](https://github.com/cmames/CoreRoute/tree/main/examples) directory. Each example includes a minimal interactive web page to send requests and inspect responses directly in your browser.
 
-* **[01 — Simple REST API](./examples/01-simple-api/):** In-memory CRUD API using `GET`, `POST`, `DELETE`, `CoreRoute.parseJson()`, dynamic route parameters (`req.params`), and global `onError`/`onNotFound` hooks.
-* **[02 — Static Files, Caching & Redirects](./examples/02-static-cache/):** Static asset serving with conditional caching (`ETag`, `Last-Modified`, `304 Not Modified`), `301` redirect handling, and dotfile blocking (`403`).
-* **[03 — Zero-Dependency Auth with `node:crypto`](./examples/03-auth-crypto/):** HMAC-SHA256 token signing and constant-time verification (`crypto.timingSafeEqual`) using only Node.js built-in modules.
-* **[04 — JWT Auth & Admin Route Group](./examples/04-auth-jwt-group/):** Standard JWT authentication with `jsonwebtoken`, chained sequential guards (`requireJwt`, `requireAdmin`), and `router.group('/api/admin', ...)`.
+* **[01 — Simple REST API](https://github.com/cmames/CoreRoute/tree/main/examples/01-simple-api):** In-memory CRUD API using `GET`, `POST`, `DELETE`, `CoreRoute.parseJson()`, dynamic route parameters (`req.params`), and global `onError`/`onNotFound` hooks.
+* **[02 — Static Files, Caching & Redirects](https://github.com/cmames/CoreRoute/tree/main/examples/02-static-cache):** Static asset serving with conditional caching (`ETag`, `Last-Modified`, `304 Not Modified`), `301` redirect handling, and dotfile blocking (`403`).
+* **[03 — Zero-Dependency Auth with `node:crypto`](https://github.com/cmames/CoreRoute/tree/main/examples/03-auth-crypto):** HMAC-SHA256 token signing and constant-time verification (`crypto.timingSafeEqual`) using only Node.js built-in modules.
+* **[04 — JWT Auth & Admin Route Group](https://github.com/cmames/CoreRoute/tree/main/examples/04-auth-jwt-group):** Standard JWT authentication with `jsonwebtoken`, chained sequential guards (`requireJwt`, `requireAdmin`), and `router.group('/api/admin', ...)`.
 
 To run any example:
 
@@ -270,7 +272,7 @@ CoreRoute is intentionally minimal and zero-dependency. Infrequent commits refle
 
 [back](#table-of-contents)
 
-This project is licensed under the [GPL-3.0-or-later License](https://spdx.org/licenses/GPL-3.0-or-later.html) - see the [LICENSE](./LICENSE) file for details.
+TThis project is licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) - see the [LICENSE](./LICENSE) and [NOTICE](./NOTICE) files for details.
 
 ## Author
 

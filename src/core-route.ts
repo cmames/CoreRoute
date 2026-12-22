@@ -11,6 +11,7 @@ import * as http from 'http';
 import * as https from 'https';
 import * as fs from "fs";
 import * as path from "path";
+import { pipeline } from 'node:stream';
 import { MimeTypes } from './mime-type.js';
 import { CoreRouteResponse } from './core-route-response.js';
 
@@ -550,8 +551,10 @@ export class CoreRoute {
         const maxBytes = options.maxBytes ?? 1_048_576;
 
         return async (req: CoreRouteRequest, res: CoreRouteResponse): Promise<boolean> => {
-            const contentType = req.headers['content-type'] ?? '';
-            if (!contentType.toLowerCase().includes('application/json')) {
+            const rawContentType = req.headers['content-type'] ?? '';
+            const mimeType = rawContentType.split(';')[0].trim().toLowerCase();
+
+            if (mimeType !== 'application/json') {
                 res.status(415).json({ error: 'Unsupported Media Type: expected application/json' });
                 return false;
             }
@@ -679,17 +682,18 @@ export class CoreRoute {
         this.#applyCorsHeaders(res);
 
         const requestUrl = req.url || '/';
-        let url: URL;
-        try {
-            url = new URL(requestUrl, 'http://localhost');
-        } catch {
+        const queryIndex = requestUrl.indexOf('?');
+        const pathname = queryIndex === -1 ? requestUrl : requestUrl.slice(0, queryIndex);
+        const search = queryIndex === -1 ? '' : requestUrl.slice(queryIndex + 1);
+
+        if (!pathname.startsWith('/') || pathname.startsWith('//')) {
             this.#errorHandler(res, 400, "Bad Request");
             return;
         }
 
         const method = req.method || 'GET';
         if (method === 'OPTIONS') {
-            const allowedMethods = this.#getAllowedMethods(url.pathname);
+            const allowedMethods = this.#getAllowedMethods(pathname);
             if (allowedMethods.length > 0) {
                 res.setHeader('Allow', [...allowedMethods, 'OPTIONS'].join(', '));
             }
@@ -702,7 +706,7 @@ export class CoreRoute {
         const coreReq = req as CoreRouteRequest;
         if (routesArray) {
             for (const route of routesArray) {
-                const routeRegexResult = route.regex.exec(url.pathname);
+                const routeRegexResult = route.regex.exec(pathname);
                 if (routeRegexResult) {
                     const params: Record<string, string> = Object.create(null);
                     if (route.paramNames && routeRegexResult.groups) {
@@ -721,7 +725,7 @@ export class CoreRoute {
                     coreReq.params = params;
 
                     const query: Record<string, string | string[]> = Object.create(null);
-                    for (const [key, value] of url.searchParams.entries()) {
+                    for (const [key, value] of new URLSearchParams(search).entries()) {
                         const existing = query[key];
                         if (existing === undefined) {
                             query[key] = value;
@@ -750,7 +754,7 @@ export class CoreRoute {
         }
 
         // Check if the path exists under another HTTP method -> 405 Method Not Allowed
-        const allowedMethods = this.#getAllowedMethods(url.pathname);
+        const allowedMethods = this.#getAllowedMethods(pathname);
         if (allowedMethods.length > 0) {
             allowedMethods.push('OPTIONS');
             res.setHeader('Allow', allowedMethods.join(', '));
@@ -993,8 +997,13 @@ export class CoreRoute {
             if (!res.headersSent) {
                 res.writeHead(statusCode, baseHeaders);
             }
-            stream.pipe(res);
+            pipeline(stream, res, (err) => {
+                if (err && err.code !== 'ERR_STREAM_PREMATURE_CLOSE') {
+                    console.error('CoreRoute static stream error:', err);
+                }
+            });
         });
+
         stream.on('error', (err: NodeJS.ErrnoException) => {
             if (err.code === 'EACCES' || err.code === 'ENOENT') {
                 this.#handleNotFound(req, res);

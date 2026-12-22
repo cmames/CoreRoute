@@ -7,8 +7,8 @@
   "type": "module",
   "scripts": {
     ".xscripts": "chmod +x .github/scripts/patch.sh && chmod +x .github/scripts/minor.sh && chmod +x .github/scripts/major.sh",
-    "doc:md": "rimraf docs/markdown && typedoc --plugin typedoc-plugin-markdown --out docs/markdown src/index.ts",
-    "doc:html": "rimraf docs/html && typedoc --out docs/html src/index.ts",
+    "doc:md": "node -e \"fs.rmSync('docs/markdown', { recursive: true, force: true })\" && typedoc --plugin typedoc-plugin-markdown --out docs/markdown src/index.ts",
+    "doc:html": "node -e \"fs.rmSync('docs/html', { recursive: true, force: true })\" && typedoc --out docs/html src/index.ts",
     "docs": "(npm run doc:md && npm run doc:html) || (rimraf docs ; echo 'ERREUR: La génération de la documentation a échoué. Vérifiez les logs.')",
     "lint": "npx eslint src/**/*.ts",
     "build": "npx tsc",
@@ -33,7 +33,7 @@
     "api"
   ],
   "author": "Mames Christophe",
-  "license": "GPL-3.0-or-later",
+  "license": "Apache-2.0",
   "bugs": {
     "url": "https://github.com/cmames/CoreRoute/issues"
   },
@@ -58,7 +58,9 @@
   },
   "files": [
     "dist",
+    "src",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "NOTICE"
   ]
 }
