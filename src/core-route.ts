@@ -754,17 +754,20 @@ export class CoreRoute {
 
         const allowedMethods = this.#getAllowedMethods(pathname);
         if (allowedMethods.length > 0) {
+            if (
+                this.#isStaticServingEnabled &&
+                (method === 'GET' || method === 'HEAD') &&
+                this.#canServeStaticFile(pathname)
+            ) {
+                this.#staticHandler(coreReq, res);
+                return;
+            }
             allowedMethods.push('OPTIONS');
             res.setHeader('Allow', allowedMethods.join(', '));
             this.#errorHandler(res, 405, "Method Not Allowed");
             return;
         }
 
-        if (this.#isStaticServingEnabled) {
-            this.#staticHandler(coreReq, res);
-        } else {
-            this.#handleNotFound(coreReq, res);
-        }
     }
 
     /**
@@ -799,6 +802,13 @@ export class CoreRoute {
      */
     #staticHandler(req: CoreRouteRequest, res: http.ServerResponse) {
         let pathname: string;
+
+        if (req.method !== 'GET' && req.method !== 'HEAD') {
+            res.setHeader('Allow', 'GET, HEAD');
+            this.#errorHandler(res, 405, 'Method Not Allowed');
+            return;
+        }
+
         try {
             const pathWithoutQuery = (req.url || '/').split('?')[0];
             pathname = decodeURIComponent(pathWithoutQuery);
@@ -1196,6 +1206,64 @@ export class CoreRoute {
             }
         }
         return allowed;
+    }
+
+    /**
+     * Checks synchronously whether a valid, non-hidden static file or directory index
+     * exists for the given pathname without escaping the static root.
+     *
+     * @private
+     * @param {string} pathname The decoded request pathname.
+     * @returns {boolean} True if a static file can be served for this path.
+     */
+    #canServeStaticFile(pathname: string): boolean {
+        let decodedPath: string;
+        try {
+            decodedPath = decodeURIComponent(pathname);
+        } catch {
+            return false;
+        }
+
+        if (decodedPath.includes('\0')) {
+            return false;
+        }
+
+        const resolvedRoot = path.resolve(this.#staticFolder);
+        const resolvedPath = path.resolve(resolvedRoot, `.${decodedPath}`);
+        if (resolvedPath !== resolvedRoot && !resolvedPath.startsWith(resolvedRoot + path.sep)) {
+            return false;
+        }
+
+        const relativePath = path.relative(resolvedRoot, resolvedPath);
+        const segments = relativePath.split(path.sep);
+        const hasHiddenSegment = segments.some(
+            (segment, index) => segment.startsWith('.') && !(index === 0 && segment === '.well-known')
+        );
+        if (hasHiddenSegment) {
+            return false;
+        }
+
+        try {
+            const realRoot = fs.realpathSync(resolvedRoot);
+            const realPath = fs.realpathSync(resolvedPath);
+            if (realPath !== realRoot && !realPath.startsWith(realRoot + path.sep)) {
+                return false;
+            }
+            const stats = fs.statSync(realPath);
+            if (stats.isFile()) {
+                return true;
+            }
+            if (stats.isDirectory()) {
+                const indexPath = fs.realpathSync(path.join(realPath, 'index.html'));
+                return (
+                    (indexPath === realRoot || indexPath.startsWith(realRoot + path.sep)) &&
+                    fs.statSync(indexPath).isFile()
+                );
+            }
+            return false;
+        } catch {
+            return false;
+        }
     }
 
 }
