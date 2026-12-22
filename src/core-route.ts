@@ -440,14 +440,13 @@ export class CoreRoute {
             listenCallback = optionsOrCallback;
             server = http.createServer(this.#dispatch.bind(this));
         } else if (typeof optionsOrCallback === 'object' && optionsOrCallback !== null) {
-            options = optionsOrCallback as https.ServerOptions; // Cast pour le type HTTPS options
+            options = optionsOrCallback as https.ServerOptions; 
             listenCallback = callback;
             server = https.createServer(options, this.#dispatch.bind(this));
         } else {
             server = http.createServer(this.#dispatch.bind(this));
         }
         this.#serverInstance = server;
-        // Harden server against Slowloris attacks and stalled connections
         server.headersTimeout = 10_000;   // 10s max to receive complete HTTP headers
         server.requestTimeout = 30_000;   // 30s max for the entire request (headers + body)
         server.keepAliveTimeout = 5_000;  // 5s max idle time on keep-alive connections
@@ -679,7 +678,7 @@ export class CoreRoute {
      * @param {http.ServerResponse} res The HTTP server response object.
      */
     #dispatch(req: http.IncomingMessage, res: http.ServerResponse): void {
-        this.#applyCorsHeaders(res);
+        this.#applyCorsHeaders(req, res);
 
         const requestUrl = req.url || '/';
         const queryIndex = requestUrl.indexOf('?');
@@ -753,7 +752,6 @@ export class CoreRoute {
             }
         }
 
-        // Check if the path exists under another HTTP method -> 405 Method Not Allowed
         const allowedMethods = this.#getAllowedMethods(pathname);
         if (allowedMethods.length > 0) {
             allowedMethods.push('OPTIONS');
@@ -774,11 +772,21 @@ export class CoreRoute {
      * @private
      * @param {http.ServerResponse} res The response object.
      */
-    #applyCorsHeaders(res: http.ServerResponse) {
+    #applyCorsHeaders(req: http.IncomingMessage, res: http.ServerResponse): void {
         for (const header in this.#corsOptions) {
-            res.setHeader(header, this.#corsOptions[header]);
+            const value = this.#corsOptions[header];
+            if (header.toLowerCase() === 'access-control-allow-origin' && Array.isArray(value)) {
+                const requestOrigin = req.headers.origin;
+                if (requestOrigin && value.includes(requestOrigin)) {
+                    res.setHeader(header, requestOrigin);
+                }
+                res.setHeader('Vary', 'Origin');
+                continue;
+            }
+            res.setHeader(header, value);
         }
     }
+
 
     /**
      * Handles requests for static files.<br>
@@ -822,7 +830,6 @@ export class CoreRoute {
             return;
         }
 
-        // Resolve symlinks on both the static root and target path
         fs.realpath(resolvedRoot, (rootErr, realRoot) => {
             if (rootErr) {
                 this.#handleNotFound(req, res);
@@ -943,7 +950,6 @@ export class CoreRoute {
             }
 
             if (startStr === '') {
-                // Suffix byte-range-spec: bytes=-500 (last 500 bytes)
                 const suffixLength = Number(endStr);
                 if (!Number.isSafeInteger(suffixLength) || suffixLength <= 0) {
                     res.writeHead(416, {
@@ -1086,7 +1092,14 @@ export class CoreRoute {
         return async (req: CoreRouteRequest, res: CoreRouteResponse) => {
             for (const handler of handlers) {
                 const shouldContinue = await handler(req, res);
-                if (res.writableEnded || shouldContinue === false) {
+                if (res.writableEnded) {
+                    return;
+                }
+                if (shouldContinue === false) {
+                    if (!res.headersSent) {
+                        console.error('CoreRoute: guard returned false without sending a response.');
+                        res.status(500).send('Internal Server Error');
+                    }
                     return;
                 }
             }
@@ -1104,8 +1117,11 @@ export class CoreRoute {
      */
     #handleException(error: unknown, req: CoreRouteRequest, res: http.ServerResponse, coreRes: CoreRouteResponse): void {
         if (res.headersSent) {
+            console.error('CoreRoute - Handler error after headers were sent:', error);
+            res.destroy();
             return;
         }
+
 
         if (!this.#errorCallback) {
             console.error('CoreRoute - Handler error:', error);
