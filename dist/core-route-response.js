@@ -44,9 +44,8 @@ export class CoreRouteResponse {
      * @returns {this} The instance of the response object for method chaining.
      */
     set(field, value) {
-        if (typeof field === 'object') {
-            for (const key in field) {
-                const headerValue = field[key];
+        if (typeof field === 'object' && field !== null) {
+            for (const [key, headerValue] of Object.entries(field)) {
                 if (headerValue !== undefined) {
                     this.#res.setHeader(key, headerValue);
                 }
@@ -79,7 +78,7 @@ export class CoreRouteResponse {
     * @returns {void}
     */
     json(data, replacer, space) {
-        const payload = JSON.stringify(data, replacer, space);
+        const payload = JSON.stringify(data, replacer, space) ?? 'null';
         if (!this.#res.headersSent) {
             if (!this.#res.getHeader('X-Content-Type-Options')) {
                 this.set('X-Content-Type-Options', 'nosniff');
@@ -101,7 +100,7 @@ export class CoreRouteResponse {
         let contentType = 'application/octet-stream';
         let responseData;
         if (typeof data === 'string') {
-            contentType = 'text/plain';
+            contentType = 'text/plain; charset=utf-8';
             responseData = data;
         }
         else if (Buffer.isBuffer(data)) {
@@ -118,7 +117,7 @@ export class CoreRouteResponse {
             responseData = JSON.stringify(data);
         }
         else {
-            contentType = 'text/plain';
+            contentType = 'text/plain; charset=utf-8';
             responseData = String(data);
         }
         if (!this.#res.headersSent) {

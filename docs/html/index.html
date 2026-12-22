@@ -17,6 +17,7 @@
 <p><img src="https://img.shields.io/github/languages/top/cmames/coreroute" alt="GitHub top language">
 <img src="https://img.shields.io/github/languages/code-size/cmames/coreroute" alt="GitHub code size in bytes"></p>
 <p>CoreRoute is a zero-dependency HTTP and HTTPS router for Node.js applications. Designed for projects, microservices, and prototypes that need clean routing, sequential route guards, and static file serving without the overhead of heavy frameworks.</p>
+<p>CoreRoute has zero third-party dependencies and relies exclusively on Node.js built-in modules (<code>http</code>, <code>https</code>, <code>fs</code>, <code>path</code> and <code>pipeline</code>). Automated security scanner warnings (such as Socket.dev alerts for network or filesystem access) reflect the use of these native modules required for routing and static file serving.</p>
 <p>Written entirely in TypeScript for native ESM, CoreRoute provides an intuitive API for all standard HTTP methods, dynamic URL parameters, chainable responses with automatic MIME detection, CORS configuration, and graceful server shutdown.</p>
 <h2 id="table-of-contents" class="tsd-anchor-link">Table of Contents<a href="#table-of-contents" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
 <ul>
@@ -83,8 +84,10 @@
 <li>Default <code>X-Content-Type-Options: nosniff</code> header set on static files, error responses, <code>res.json()</code>, and <code>res.send()</code> to prevent MIME sniffing.</li>
 <li>Built-in protection against directory traversal attacks (<code>../</code>), symlink escapes (<code>fs.realpath()</code>), null bytes, malformed URLs, and hidden dotfiles (such as <code>.env</code> or <code>.htaccess</code>).</li>
 <li>Safe error handling that logs internal exceptions server-side without leaking stack traces or internal details to clients.</li>
-<li>Built-in JSON body parser (<code>CoreRoute.parseJson({ maxBytes })</code>) with <code>Content-Type</code> validation (<code>415</code>), early <code>Content-Length</code> rejection, and graceful stream termination via <code>res.onFinish()</code> after the <code>413</code> response flushes (default: 1 MiB).</li>
+<li>Built-in JSON body parser (<code>CoreRoute.parseJson({ maxBytes })</code>) with strict MIME-type validation (<code>415</code> expecting <code>application/json</code>), early <code>Content-Length</code> rejection, and graceful stream termination via <code>res.onFinish()</code> after the <code>413</code> response flushes (default: 1 MiB).</li>
 <li>Default server timeouts (<code>headersTimeout</code>: 10s, <code>requestTimeout</code>: 30s, <code>keepAliveTimeout</code>: 5s) configured in <code>listen()</code> to mitigate Slowloris attacks (customizable via <code>getServerInstance()</code>).</li>
+<li>Static files are served exclusively for <code>GET</code> and <code>HEAD</code> requests (other methods receive <code>405 Method Not Allowed</code> with <code>Allow: GET, HEAD</code>).</li>
+<li>Rejects protocol-relative URLs starting with <code>//</code> (<code>400 Bad Request</code>) to prevent reverse-proxy path bypasses.</li>
 </ul>
 </li>
 </ul>
@@ -92,7 +95,7 @@
 <ul>
 <li><strong>Built-in CORS and HTTPS Support:</strong>
 <ul>
-<li>Sensible default CORS headers customizable globally via <code>setCors()</code> and inspectable via <code>getCors()</code>.</li>
+<li>Sensible default CORS headers customizable globally via <code>setCors()</code> and inspectable via <code>getCors()</code>. When <code>Access-Control-Allow-Origin</code> is set to an array of origins, CoreRoute echoes back only the matching <code>Origin</code> header and adds <code>Vary: Origin</code>.</li>
 <li>Native HTTPS support by passing <code>https.ServerOptions</code> to <code>listen()</code>.</li>
 </ul>
 </li>
@@ -125,12 +128,12 @@
 
 <h2 id="examples" class="tsd-anchor-link">Examples<a href="#examples" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
 <p><a href="#table-of-contents">back</a></p>
-<p>Ready-to-run examples are available in the <a href="media/examples"><code>examples/</code></a> directory. Each example includes a minimal interactive web page to send requests and inspect responses directly in your browser.</p>
+<p>Ready-to-run examples are available in the <a href="https://github.com/cmames/CoreRoute/tree/main/examples"><code>examples/</code></a> directory. Each example includes a minimal interactive web page to send requests and inspect responses directly in your browser.</p>
 <ul>
-<li><strong><a href="media/01-simple-api">01 — Simple REST API</a>:</strong> In-memory CRUD API using <code>GET</code>, <code>POST</code>, <code>DELETE</code>, <code>CoreRoute.parseJson()</code>, dynamic route parameters (<code>req.params</code>), and global <code>onError</code>/<code>onNotFound</code> hooks.</li>
-<li><strong><a href="media/02-static-cache">02 — Static Files, Caching &amp; Redirects</a>:</strong> Static asset serving with conditional caching (<code>ETag</code>, <code>Last-Modified</code>, <code>304 Not Modified</code>), <code>301</code> redirect handling, and dotfile blocking (<code>403</code>).</li>
-<li><strong><a href="media/03-auth-crypto">03 — Zero-Dependency Auth with <code>node:crypto</code></a>:</strong> HMAC-SHA256 token signing and constant-time verification (<code>crypto.timingSafeEqual</code>) using only Node.js built-in modules.</li>
-<li><strong><a href="media/04-auth-jwt-group">04 — JWT Auth &amp; Admin Route Group</a>:</strong> Standard JWT authentication with <code>jsonwebtoken</code>, chained sequential guards (<code>requireJwt</code>, <code>requireAdmin</code>), and <code>router.group('/api/admin', ...)</code>.</li>
+<li><strong><a href="https://github.com/cmames/CoreRoute/tree/main/examples/01-simple-api">01 — Simple REST API</a>:</strong> In-memory CRUD API using <code>GET</code>, <code>POST</code>, <code>DELETE</code>, <code>CoreRoute.parseJson()</code>, dynamic route parameters (<code>req.params</code>), and global <code>onError</code>/<code>onNotFound</code> hooks.</li>
+<li><strong><a href="https://github.com/cmames/CoreRoute/tree/main/examples/02-static-cache">02 — Static Files, Caching &amp; Redirects</a>:</strong> Static asset serving with conditional caching (<code>ETag</code>, <code>Last-Modified</code>, <code>304 Not Modified</code>), <code>301</code> redirect handling, and dotfile blocking (<code>403</code>).</li>
+<li><strong><a href="https://github.com/cmames/CoreRoute/tree/main/examples/03-auth-crypto">03 — Zero-Dependency Auth with <code>node:crypto</code></a>:</strong> HMAC-SHA256 token signing and constant-time verification (<code>crypto.timingSafeEqual</code>) using only Node.js built-in modules.</li>
+<li><strong><a href="https://github.com/cmames/CoreRoute/tree/main/examples/04-auth-jwt-group">04 — JWT Auth &amp; Admin Route Group</a>:</strong> Standard JWT authentication with <code>jsonwebtoken</code>, chained sequential guards (<code>requireJwt</code>, <code>requireAdmin</code>), and <code>router.group('/api/admin', ...)</code>.</li>
 </ul>
 <p>To run any example:</p>
 <pre><code class="bash"><span class="hl-0">cd</span><span class="hl-1"> </span><span class="hl-2">examples/01-simple-api</span><br/><span class="hl-0">npm</span><span class="hl-1"> </span><span class="hl-2">install</span><br/><span class="hl-0">npm</span><span class="hl-1"> </span><span class="hl-2">start</span><span class="hl-1"> </span><span class="hl-7"># or node server.js</span>
@@ -183,13 +186,13 @@
 <p>You can then modify the source code, <strong>ensuring you run linting and tests after your changes</strong>, rebuild, and test your changes further.  If you intend to contribute back to the project, please follow the contribution guidelines (if any) outlined in the repository.</p>
 <h2 id="documentation" class="tsd-anchor-link">Documentation<a href="#documentation" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
 <p><a href="#table-of-contents">back</a></p>
-<p>For detailed API documentation, please refer to the generated documentation in the <a href="https://github.com/cmames/CoreRoute/blob/main/docs/markdown/globals.md"><strong>docs</strong></a> folders on Github. You can find information about all classes, methods, and types available in CoreRoute within the documentation.</p>
+<p>For detailed API documentation, please refer to the generated documentation in the <a href="https://github.com/cmames/CoreRoute/blob/main/docs/markdown/globals.md"><strong>docs</strong></a> folders on Github or <a href="https://cmames.github.io/CoreRoute/html/index.html"><strong>html</strong></a>. You can find information about all classes, methods, and types available in CoreRoute within the documentation.</p>
 <h2 id="maintenance" class="tsd-anchor-link">Maintenance<a href="#maintenance" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
 <p><a href="#table-of-contents">back</a></p>
 <p>CoreRoute is intentionally minimal and zero-dependency. Infrequent commits reflect stability rather than abandonment: compatibility with Node.js LTS releases and <code>devDependencies</code> updates are checked automatically via CI, and issues or pull requests are actively reviewed.</p>
 <h2 id="license" class="tsd-anchor-link">License<a href="#license" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
 <p><a href="#table-of-contents">back</a></p>
-<p>This project is licensed under the <a href="https://spdx.org/licenses/GPL-3.0-or-later.html">GPL-3.0-or-later License</a> - see the <a href="media/LICENSE">LICENSE</a> file for details.</p>
+<p>This project is licensed under the <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License 2.0</a> - see the <a href="media/LICENSE">LICENSE</a> and <a href="media/NOTICE">NOTICE</a> files for details.</p>
 <h2 id="author" class="tsd-anchor-link">Author<a href="#author" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
 <p><strong>Mames Christophe</strong></p>
 </div></div>

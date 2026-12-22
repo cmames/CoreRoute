@@ -6,7 +6,7 @@
 
 # Interface: RouteGroup
 
-Defined in: [src/core-route.ts:82](https://github.com/cmames/CoreRoute/blob/57eb5046a678cbe85e02e6d469cd1591c32e5d6b/src/core-route.ts#L82)
+Defined in: [src/core-route.ts:83](https://github.com/cmames/CoreRoute/blob/29ff5fd32d93df012c3ae083b57bc28b53987c8c/src/core-route.ts#L83)
 
 Interface representing a prefixed route group with shared sequential guards.
 Exposed as the callback argument of [CoreRoute.group](../classes/CoreRoute.md#group).
@@ -17,7 +17,7 @@ Exposed as the callback argument of [CoreRoute.group](../classes/CoreRoute.md#gr
 
 > **all**(`routePattern`, ...`callbacks`): `void`
 
-Defined in: [src/core-route.ts:88](https://github.com/cmames/CoreRoute/blob/57eb5046a678cbe85e02e6d469cd1591c32e5d6b/src/core-route.ts#L88)
+Defined in: [src/core-route.ts:89](https://github.com/cmames/CoreRoute/blob/29ff5fd32d93df012c3ae083b57bc28b53987c8c/src/core-route.ts#L89)
 
 #### Parameters
 
@@ -39,7 +39,7 @@ Defined in: [src/core-route.ts:88](https://github.com/cmames/CoreRoute/blob/57eb
 
 > **delete**(`routePattern`, ...`callbacks`): `void`
 
-Defined in: [src/core-route.ts:86](https://github.com/cmames/CoreRoute/blob/57eb5046a678cbe85e02e6d469cd1591c32e5d6b/src/core-route.ts#L86)
+Defined in: [src/core-route.ts:87](https://github.com/cmames/CoreRoute/blob/29ff5fd32d93df012c3ae083b57bc28b53987c8c/src/core-route.ts#L87)
 
 #### Parameters
 
@@ -61,7 +61,7 @@ Defined in: [src/core-route.ts:86](https://github.com/cmames/CoreRoute/blob/57eb
 
 > **get**(`routePattern`, ...`callbacks`): `void`
 
-Defined in: [src/core-route.ts:83](https://github.com/cmames/CoreRoute/blob/57eb5046a678cbe85e02e6d469cd1591c32e5d6b/src/core-route.ts#L83)
+Defined in: [src/core-route.ts:84](https://github.com/cmames/CoreRoute/blob/29ff5fd32d93df012c3ae083b57bc28b53987c8c/src/core-route.ts#L84)
 
 #### Parameters
 
@@ -83,7 +83,7 @@ Defined in: [src/core-route.ts:83](https://github.com/cmames/CoreRoute/blob/57eb
 
 > **group**(`prefix`, ...`guardsAndSetup`): `void`
 
-Defined in: [src/core-route.ts:89](https://github.com/cmames/CoreRoute/blob/57eb5046a678cbe85e02e6d469cd1591c32e5d6b/src/core-route.ts#L89)
+Defined in: [src/core-route.ts:90](https://github.com/cmames/CoreRoute/blob/29ff5fd32d93df012c3ae083b57bc28b53987c8c/src/core-route.ts#L90)
 
 #### Parameters
 
@@ -105,7 +105,7 @@ Defined in: [src/core-route.ts:89](https://github.com/cmames/CoreRoute/blob/57eb
 
 > **patch**(`routePattern`, ...`callbacks`): `void`
 
-Defined in: [src/core-route.ts:87](https://github.com/cmames/CoreRoute/blob/57eb5046a678cbe85e02e6d469cd1591c32e5d6b/src/core-route.ts#L87)
+Defined in: [src/core-route.ts:88](https://github.com/cmames/CoreRoute/blob/29ff5fd32d93df012c3ae083b57bc28b53987c8c/src/core-route.ts#L88)
 
 #### Parameters
 
@@ -127,7 +127,7 @@ Defined in: [src/core-route.ts:87](https://github.com/cmames/CoreRoute/blob/57eb
 
 > **post**(`routePattern`, ...`callbacks`): `void`
 
-Defined in: [src/core-route.ts:85](https://github.com/cmames/CoreRoute/blob/57eb5046a678cbe85e02e6d469cd1591c32e5d6b/src/core-route.ts#L85)
+Defined in: [src/core-route.ts:86](https://github.com/cmames/CoreRoute/blob/29ff5fd32d93df012c3ae083b57bc28b53987c8c/src/core-route.ts#L86)
 
 #### Parameters
 
@@ -149,7 +149,7 @@ Defined in: [src/core-route.ts:85](https://github.com/cmames/CoreRoute/blob/57eb
 
 > **put**(`routePattern`, ...`callbacks`): `void`
 
-Defined in: [src/core-route.ts:84](https://github.com/cmames/CoreRoute/blob/57eb5046a678cbe85e02e6d469cd1591c32e5d6b/src/core-route.ts#L84)
+Defined in: [src/core-route.ts:85](https://github.com/cmames/CoreRoute/blob/29ff5fd32d93df012c3ae083b57bc28b53987c8c/src/core-route.ts#L85)
 
 #### Parameters
 

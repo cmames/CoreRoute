@@ -6,7 +6,7 @@
 
 # Interface: CoreRouteRequest
 
-Defined in: [src/core-route.ts:23](https://github.com/cmames/CoreRoute/blob/57eb5046a678cbe85e02e6d469cd1591c32e5d6b/src/core-route.ts#L23)
+Defined in: [src/core-route.ts:24](https://github.com/cmames/CoreRoute/blob/29ff5fd32d93df012c3ae083b57bc28b53987c8c/src/core-route.ts#L24)
 
 Extended HTTP request interface used by CoreRoute handlers and error hooks.
 Isolates CoreRoute-specific properties without mutating Node.js's global `http.IncomingMessage`.
@@ -44,7 +44,7 @@ Since v17.0.0,v16.12.0 - Check `message.destroyed` from <a href="stream.html#cla
 
 > `optional` **body?**: `unknown`
 
-Defined in: [src/core-route.ts:38](https://github.com/cmames/CoreRoute/blob/57eb5046a678cbe85e02e6d469cd1591c32e5d6b/src/core-route.ts#L38)
+Defined in: [src/core-route.ts:39](https://github.com/cmames/CoreRoute/blob/29ff5fd32d93df012c3ae083b57bc28b53987c8c/src/core-route.ts#L39)
 
 Optional parsed request body populated by body-parsing guards such as `CoreRoute.parseJson()`.
 
@@ -188,7 +188,7 @@ header name:
 * Duplicates of `age`, `authorization`, `content-length`, `content-type`, `etag`, `expires`, `from`, `host`, `if-modified-since`, `if-unmodified-since`, `last-modified`, `location`,
 `max-forwards`, `proxy-authorization`, `referer`, `retry-after`, `server`, or `user-agent` are discarded.
 To allow duplicate values of the headers listed above to be joined,
-use the option `joinDuplicateHeaders` in request and createServer. See RFC 9110 Section 5.3 for more
+use the option `joinDuplicateHeaders` in [request](https://nodejs.org/api/http.html#httprequesturl-options-callback) and [createServer](https://nodejs.org/api/http.html#httpcreateserveroptions-requestlistener). See RFC 9110 Section 5.3 for more
 information.
 * `set-cookie` is always an array. Duplicates are added to the array.
 * For duplicate `cookie` headers, the values are joined together with `; `.
@@ -284,7 +284,7 @@ Defined in: node\_modules/@types/node/http.d.ts:1240
 
 Defined in: node\_modules/@types/node/http.d.ts:1405
 
-**Only valid for request obtained from Server.**
+**Only valid for request obtained from [Server](https://nodejs.org/api/http.html#class-httpserver).**
 
 The request method as a string. Read only. Examples: `'GET'`, `'DELETE'`.
 
@@ -302,7 +302,7 @@ v0.1.1
 
 > **params**: `Record`\<`string`, `string`\>
 
-Defined in: [src/core-route.ts:27](https://github.com/cmames/CoreRoute/blob/57eb5046a678cbe85e02e6d469cd1591c32e5d6b/src/core-route.ts#L27)
+Defined in: [src/core-route.ts:28](https://github.com/cmames/CoreRoute/blob/29ff5fd32d93df012c3ae083b57bc28b53987c8c/src/core-route.ts#L28)
 
 Object storing route parameters extracted from the URL path during dynamic routing.
 
@@ -312,7 +312,7 @@ Object storing route parameters extracted from the URL path during dynamic routi
 
 > `optional` **payload?**: `Record`\<`string`, `unknown`\>
 
-Defined in: [src/core-route.ts:44](https://github.com/cmames/CoreRoute/blob/57eb5046a678cbe85e02e6d469cd1591c32e5d6b/src/core-route.ts#L44)
+Defined in: [src/core-route.ts:45](https://github.com/cmames/CoreRoute/blob/29ff5fd32d93df012c3ae083b57bc28b53987c8c/src/core-route.ts#L45)
 
 Optional object used by guards or middlewares to attach request-scoped data
 (such as a decoded JWT payload or authenticated user details) for downstream handlers.
@@ -323,7 +323,7 @@ Optional object used by guards or middlewares to attach request-scoped data
 
 > **query**: `Record`\<`string`, `string` \| `string`[]\>
 
-Defined in: [src/core-route.ts:33](https://github.com/cmames/CoreRoute/blob/57eb5046a678cbe85e02e6d469cd1591c32e5d6b/src/core-route.ts#L33)
+Defined in: [src/core-route.ts:34](https://github.com/cmames/CoreRoute/blob/29ff5fd32d93df012c3ae083b57bc28b53987c8c/src/core-route.ts#L34)
 
 Object storing query string parameters parsed from the request URL.
 Repeated keys are automatically grouped into a string array.
@@ -622,7 +622,7 @@ v0.3.0
 
 Defined in: node\_modules/@types/node/http.d.ts:1455
 
-**Only valid for response obtained from ClientRequest.**
+**Only valid for response obtained from [ClientRequest](https://nodejs.org/api/http.html#class-httphttpclientrequest).**
 
 The 3-digit HTTP response status code. E.G. `404`.
 
@@ -642,7 +642,7 @@ v0.1.1
 
 Defined in: node\_modules/@types/node/http.d.ts:1462
 
-**Only valid for response obtained from ClientRequest.**
+**Only valid for response obtained from [ClientRequest](https://nodejs.org/api/http.html#class-httphttpclientrequest).**
 
 The HTTP response status message (reason phrase). E.G. `OK` or `Internal Server Error`.
 
@@ -700,7 +700,7 @@ v18.3.0, v16.17.0
 
 Defined in: node\_modules/@types/node/http.d.ts:1448
 
-**Only valid for request obtained from Server.**
+**Only valid for request obtained from [Server](https://nodejs.org/api/http.html#class-httpserver).**
 
 Request URL string. This contains only the URL that is present in the actual
 HTTP request. Take the following request:
@@ -1063,7 +1063,7 @@ See [`stream.compose(...streams)`](https://nodejs.org/docs/latest-v26.x/api/stre
 
 ##### stream
 
-`WritableStream` \| `WritableStream`\<`any`\> \| `TransformStream`\<`any`, `any`\> \| ((`source`) => `void`)
+`WritableStream` \| `TransformStream`\<`any`, `any`\> \| `WritableStream`\<`any`\> \| ((`source`) => `void`)
 
 ##### options?
 

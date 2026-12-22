@@ -25,16 +25,18 @@ export type MimeTypeMap = { [key: string]: string };
 export class MimeTypes {
     #localTypes: MimeTypeMap;
 
-    static #mimeTypeMap: MimeTypeMap = { 
+    static #mimeTypeMap: MimeTypeMap = Object.assign(Object.create(null), {
         aac: "audio/aac", // fichier audio AAC
         abw: "application/x-abiword", // document AbiWord
         arc: "application/octet-stream", // archive (contenant plusieurs fichiers)
         avi: "video/x-msvideo", // AVI : Audio Video Interleave
+        avif: "image/avif", // image AVIF
         azw: "application/vnd.amazon.ebook", // format pour eBook Amazon Kindle
         bin: "application/octet-stream", // n'importe quelle donnée binaire
         bmp: "image/bmp", // Images bitmap Windows OS/2
         bz: "application/x-bzip", // archive BZip
         bz2: "application/x-bzip2", // archive BZip2
+        cjs: "application/javascript", // module CommonJS
         csh: "application/x-csh", // script C-Shell
         css: "text/css", // fichier Cascading Style Sheets (CSS)
         csv: "text/csv", // fichier Comma-separated values (CSV)
@@ -53,6 +55,10 @@ export class MimeTypes {
         js: "application/javascript", // JavaScript (ECMAScript)
         json: "application/json", // donnée au format JSON
         mid: "audio/midi", // .midi fichier audio Musical Instrument Digital Interface (MIDI)
+        midi: "audio/midi", // fichier audio MIDI
+        mjs: "application/javascript", // module ECMAScript
+        mp3: "audio/mpeg", // fichier audio MP3
+        mp4: "video/mp4", // vidéo MP4
         mpeg: "video/mpeg", // vidéo MPEG
         mpkg: "application/vnd.apple.installer+xml", // paquet Apple Installer
         odp: "application/vnd.oasis.opendocument.presentation", // présentation OpenDocument
@@ -73,9 +79,12 @@ export class MimeTypes {
         swf: "application/x-shockwave-flash", // fichier Small web format (SWF) ou Adobe Flash
         tar: "application/x-tar", // fichier d'archive Tape Archive (TAR)
         tif: "image/tiff", // .tiff image au format Tagged Image File Format (TIFF)
+        tiff: "image/tiff", // image TIFF
         ts: "application/typescript", // fichier Typescript
         ttf: "font/ttf", // police TrueType
+        txt: "text/plain", // fichier texte brut
         vsd: "application/vnd.visio", // Microsoft Visio
+        wasm: "application/wasm", // module WebAssembly
         wav: "audio/x-wav", // Waveform Audio Format
         weba: "audio/webm", // fichier audio WEBM
         webm: "video/webm", // fichier vidéo WEBM
@@ -88,10 +97,10 @@ export class MimeTypes {
         xml: "application/xml", // XML
         xul: "application/vnd.mozilla.xul+xml", // XUL
         zip: "application/zip", // archive ZIP
-        "3gp": "audio/3gpp", // conteneur audio/vidéo 3GPP video/3gpp
-        "3g2": "audio/3gpp2", // conteneur audio/vidéo 3GPP2 video/3gpp2
+        "3gp": "audio/3gpp", // conteneur audio/vidéo 3GPP audio/3gpp
+        "3g2": "audio/3gpp2", // conteneur audio/vidéo 3GPP2 audio/3gpp2
         "7z": "application/x-7z-compressed" // archive 7-zip
-    };
+    });
 
     static #magicNumbers: { hex: string, mimeType: string }[] = [
         { hex: 'FFD8FF', mimeType: 'image/jpeg' }, // JPEG
@@ -106,8 +115,9 @@ export class MimeTypes {
      * Initializes a custom MIME types list.<br>
      */
     constructor() {
-        this.#localTypes = { ...MimeTypes.#mimeTypeMap };
+        this.#localTypes = Object.assign(Object.create(null), MimeTypes.#mimeTypeMap);
     }
+
 
     /**
      * Determines the MIME type of a file based on its extension.<br>
@@ -174,8 +184,9 @@ export class MimeTypes {
      * @returns {MimeTypeMap} A dictionary (object) where keys are file extensions ...
      */
     getMimeList(): MimeTypeMap {
-        return {...this.#localTypes};
+        return Object.assign(Object.create(null), this.#localTypes);
     }
+
 
     /**
      * Determines the MIME type of a file based on its extension.<br>
@@ -200,6 +211,9 @@ export class MimeTypes {
      */
     static addType(extension: string, mimeType: string): void {
         const normalized = extension.toLowerCase().replace(/^\./, '');
+        if (normalized === '__proto__' || normalized === 'constructor' || normalized === 'prototype') {
+            throw new Error(`CoreRoute: Invalid MIME extension "${extension}".`);
+        }
         MimeTypes.#mimeTypeMap[normalized] = mimeType;
     }
 
@@ -210,6 +224,9 @@ export class MimeTypes {
      */
     addType(extension: string, mimeType: string): void {
         const normalized = extension.toLowerCase().replace(/^\./, '');
+        if (normalized === '__proto__' || normalized === 'constructor' || normalized === 'prototype') {
+            throw new Error(`CoreRoute: Invalid MIME extension "${extension}".`);
+        }
         this.#localTypes[normalized] = mimeType;
     }
 

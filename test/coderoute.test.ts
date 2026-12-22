@@ -4,6 +4,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { CoreRoute, CoreRouteRequestHandler, RouteGroup } from '../src/core-route.js';
+import { MimeTypes } from '../src/mime-type.js';
 
 interface TestResponse {
     status: number;
@@ -509,6 +510,127 @@ describe('CoreRoute', () => {
             await expect(router.close()).resolves.toBeUndefined();
             expect(router.getServerInstance()).toBeNull();
         });
+    });
+
+    describe('Correctifs 1.9.0 (sécurité, guards, CORS et statiques)', () => {
+        beforeEach(() => {
+            router.serveStaticFiles(staticDir);
+        });
+
+        test('rejette les URL commençant par // avec 400', async () => {
+            router.get('/admin', (_req, res) => res.status(200).send('SECRET'));
+
+            const res = await request(port, { path: '//evil.com/admin' });
+            expect(res.status).toBe(400);
+        });
+
+        test('rejette un Content-Type trompeur dans parseJson() avec 415', async () => {
+            router.post('/json-strict', CoreRoute.parseJson(), (_req, res) => {
+                res.status(200).send('OK');
+            });
+
+            const res = await request(port, {
+                method: 'POST',
+                path: '/json-strict',
+                headers: { 'Content-Type': 'text/plain; x=application/json' },
+                body: '{"a":1}'
+            });
+            expect(res.status).toBe(415);
+        });
+
+        test('renvoie 500 si un garde retourne false sans envoyer de réponse', async () => {
+            const controller = jest.fn<CoreRouteRequestHandler>((_req, res) => res.status(200).send('OK'));
+            const silentGuard: CoreRouteRequestHandler = () => false;
+
+            router.get('/silent-guard', silentGuard, controller);
+
+            const res = await request(port, { path: '/silent-guard' });
+            expect(res.status).toBe(500);
+            expect(controller).not.toHaveBeenCalled();
+            expect(console.error).toHaveBeenCalled();
+        });
+
+        test('gère un tableau d’origines dans setCors() avec Vary: Origin', async () => {
+            router.setCors({
+                'Access-Control-Allow-Origin': ['https://app.example.com', 'https://admin.example.com'],
+                'Access-Control-Allow-Methods': 'GET, POST'
+            });
+            router.get('/cors-test', (_req, res) => res.status(200).send('OK'));
+
+            const allowed = await request(port, {
+                path: '/cors-test',
+                headers: { Origin: 'https://admin.example.com' }
+            });
+            expect(allowed.status).toBe(200);
+            expect(allowed.headers['access-control-allow-origin']).toBe('https://admin.example.com');
+            expect(allowed.headers['vary']).toBe('Origin');
+
+            const disallowed = await request(port, {
+                path: '/cors-test',
+                headers: { Origin: 'https://evil.example.com' }
+            });
+            expect(disallowed.status).toBe(200);
+            expect(disallowed.headers['access-control-allow-origin']).toBeUndefined();
+            expect(disallowed.headers['vary']).toBe('Origin');
+        });
+
+        test('limite les fichiers statiques à GET et HEAD (405 sinon)', async () => {
+            const getRes = await request(port, { method: 'GET', path: '/hello.txt' });
+            expect(getRes.status).toBe(200);
+
+            const headRes = await request(port, { method: 'HEAD', path: '/hello.txt' });
+            expect(headRes.status).toBe(200);
+            expect(headRes.body).toBe('');
+
+            const postRes = await request(port, { method: 'POST', path: '/hello.txt' });
+            expect(postRes.status).toBe(405);
+            expect(postRes.headers['allow']).toBe('GET, HEAD');
+
+            const deleteRes = await request(port, { method: 'DELETE', path: '/hello.txt' });
+            expect(deleteRes.status).toBe(405);
+            expect(deleteRes.headers['allow']).toBe('GET, HEAD');
+        });
+
+        test('sert un fichier statique existant même si une route dynamique POST /:page matche le chemin', async () => {
+            router.post('/:page', (req, res) => res.status(201).send(`POST:${req.params.page}`));
+
+            const staticRes = await request(port, { method: 'GET', path: '/hello.txt' });
+            expect(staticRes.status).toBe(200);
+            expect(staticRes.body).toBe('Hello Static');
+
+            const missingRes = await request(port, { method: 'GET', path: '/inexistant' });
+            expect(missingRes.status).toBe(405);
+            expect(missingRes.headers['allow']).toContain('POST');
+        });
+
+        test('journalise l’erreur si elle survient après l’envoi des en-têtes', async () => {
+            router.get('/post-header-err', (_req, res) => {
+                res.status(200).send('partial');
+                throw new Error('boom after headers');
+            });
+
+            const res = await request(port, { path: '/post-header-err' });
+            expect(res.status).toBe(200);
+            expect(console.error).toHaveBeenCalled();
+        });
+        
+        test('retourne 404 sur POST vers une route inexistante même avec serveStaticFiles actif', async () => {
+            const res = await request(port, { method: 'POST', path: '/api/inexistant' });
+            expect(res.status).toBe(404);
+        });
+
+        test('renvoie 500 sur une route à un seul handler retournant false sans répondre', async () => {
+            router.get('/single-silent', () => false);
+            const res = await request(port, { path: '/single-silent' });
+            expect(res.status).toBe(500);
+            expect(console.error).toHaveBeenCalled();
+        });
+
+        test('ne résout pas les propriétés de Object.prototype dans MimeTypes', () => {
+            expect(MimeTypes.getType('file.toString')).toBe('application/octet-stream');
+            expect(MimeTypes.getTypeFromExtension('__proto__')).toBeNull();
+        });
+
     });
 
 });

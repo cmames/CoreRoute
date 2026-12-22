@@ -10,7 +10,7 @@
  * This documentation provides details on the CoreRoute API, including classes, methods, and interfaces.
  * For getting started guides and usage examples, please refer to the main [README.md](../README.md) file.
  *
- * @license [GPL-3.0-or-later](https://spdx.org/licenses/GPL-3.0-or-later.html)
+ * @license [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0)
  * @author Mames Christophe
  */
 

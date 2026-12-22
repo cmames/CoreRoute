@@ -108,7 +108,7 @@ export interface JsonBodyOptions {
 }
 /**
  * @author Mames Christophe
- * @license GPL-3.0-or-later
+ * @license [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0)
  * @class
  * A simplified HTTP Router class for Node.js applications.<br>
  * <br>
@@ -359,7 +359,7 @@ export declare class CoreRoute {
     onNotFound(handler: CoreRouteRequestHandler): this;
     /**
      * Creates a sequential guard handler that reads and parses a JSON request body into `req.body`.
-     * Verifies the `Content-Type` header includes `application/json`, enforces a configurable size limit,
+     * Verifies the `Content-Type` header strictly matches `application/json`, enforces a configurable size limit,
      * and responds with `413 Payload Too Large` or `400 Bad Request` on invalid input.
      *
      * @param {JsonBodyOptions} [options] Configuration options for JSON parsing.
