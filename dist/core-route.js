@@ -15,7 +15,7 @@ import { MimeTypes } from './mime-type.js';
 import { CoreRouteResponse } from './core-route-response.js';
 /**
  * @author Mames Christophe
- * @license GPL-3.0-or-later
+ * @license [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0)
  * @class
  * A simplified HTTP Router class for Node.js applications.<br>
  * <br>
@@ -61,7 +61,11 @@ export class CoreRoute {
      * @returns {Object} An object containing the configured CORS headers.
      */
     getCors() {
-        return { ...this.#corsOptions };
+        const copy = {};
+        for (const [key, value] of Object.entries(this.#corsOptions)) {
+            copy[key] = Array.isArray(value) ? [...value] : value;
+        }
+        return copy;
     }
     /**
      * Sets a new CORS header configuration.
@@ -88,7 +92,11 @@ export class CoreRoute {
      * });
      */
     setCors(options) {
-        this.#corsOptions = { ...options };
+        const copy = {};
+        for (const [key, value] of Object.entries(options)) {
+            copy[key] = Array.isArray(value) ? [...value] : value;
+        }
+        this.#corsOptions = copy;
     }
     /**
      * Defines one or more sequential handler functions for handling GET requests to a specific route.<br>
@@ -291,7 +299,7 @@ export class CoreRoute {
             server = http.createServer(this.#dispatch.bind(this));
         }
         else if (typeof optionsOrCallback === 'object' && optionsOrCallback !== null) {
-            options = optionsOrCallback; // Cast pour le type HTTPS options
+            options = optionsOrCallback;
             listenCallback = callback;
             server = https.createServer(options, this.#dispatch.bind(this));
         }
@@ -299,7 +307,6 @@ export class CoreRoute {
             server = http.createServer(this.#dispatch.bind(this));
         }
         this.#serverInstance = server;
-        // Harden server against Slowloris attacks and stalled connections
         server.headersTimeout = 10_000; // 10s max to receive complete HTTP headers
         server.requestTimeout = 30_000; // 30s max for the entire request (headers + body)
         server.keepAliveTimeout = 5_000; // 5s max idle time on keep-alive connections
@@ -382,7 +389,7 @@ export class CoreRoute {
     }
     /**
      * Creates a sequential guard handler that reads and parses a JSON request body into `req.body`.
-     * Verifies the `Content-Type` header includes `application/json`, enforces a configurable size limit,
+     * Verifies the `Content-Type` header strictly matches `application/json`, enforces a configurable size limit,
      * and responds with `413 Payload Too Large` or `400 Bad Request` on invalid input.
      *
      * @param {JsonBodyOptions} [options] Configuration options for JSON parsing.
@@ -512,7 +519,7 @@ export class CoreRoute {
      * @param {http.ServerResponse} res The HTTP server response object.
      */
     #dispatch(req, res) {
-        this.#applyCorsHeaders(res);
+        this.#applyCorsHeaders(req, res);
         const requestUrl = req.url || '/';
         const queryIndex = requestUrl.indexOf('?');
         const pathname = queryIndex === -1 ? requestUrl : requestUrl.slice(0, queryIndex);
@@ -583,12 +590,18 @@ export class CoreRoute {
                 }
             }
         }
-        // Check if the path exists under another HTTP method -> 405 Method Not Allowed
         const allowedMethods = this.#getAllowedMethods(pathname);
         if (allowedMethods.length > 0) {
-            allowedMethods.push('OPTIONS');
-            res.setHeader('Allow', allowedMethods.join(', '));
-            this.#errorHandler(res, 405, "Method Not Allowed");
+            const send405 = () => {
+                allowedMethods.push('OPTIONS');
+                res.setHeader('Allow', allowedMethods.join(', '));
+                this.#errorHandler(res, 405, 'Method Not Allowed');
+            };
+            if (this.#isStaticServingEnabled && (method === 'GET' || method === 'HEAD')) {
+                this.#staticHandler(coreReq, res, send405);
+                return;
+            }
+            send405();
             return;
         }
         if (this.#isStaticServingEnabled) {
@@ -601,24 +614,53 @@ export class CoreRoute {
     /**
      * Applies the configured CORS headers to the response object.
      * @private
+     * @param {http.IncomingMessage} req The incoming HTTP request object.
      * @param {http.ServerResponse} res The response object.
      */
-    #applyCorsHeaders(res) {
-        for (const header in this.#corsOptions) {
-            res.setHeader(header, this.#corsOptions[header]);
+    #applyCorsHeaders(req, res) {
+        for (const [header, value] of Object.entries(this.#corsOptions)) {
+            if (header.toLowerCase() === 'access-control-allow-origin' && Array.isArray(value)) {
+                const requestOrigin = req.headers.origin;
+                if (requestOrigin && value.includes(requestOrigin)) {
+                    res.setHeader(header, requestOrigin);
+                }
+                res.appendHeader('Vary', 'Origin');
+                continue;
+            }
+            res.setHeader(header, value);
         }
     }
     /**
-     * Handles requests for static files.<br>
-     * Resolves and validates the requested path against the configured static root directory
-     * to prevent directory traversal attacks, then delegates file streaming.<br>
-     *<br>
+     * Handles requests for static files.
+     * Resolves and validates the requested path asynchronously against the configured static root
+     * directory to prevent directory traversal and symlink escape attacks. Serves the file for
+     * GET and HEAD requests, responds with 405 Method Not Allowed for other methods when the file
+     * exists, or invokes `onMissing` (defaulting to the 404 handler) when no valid file is found
+     * (or when access is forbidden while `onMissing` is provided, to avoid leaking file existence).
+     *
      * @private
      * @param {CoreRouteRequest} req The incoming HTTP request object.
      * @param {http.ServerResponse} res The HTTP server response object.
+     * @param {() => void} [onMissing] Optional callback invoked when no valid static file matches.
      */
-    #staticHandler(req, res) {
+    #staticHandler(req, res, onMissing) {
         let pathname;
+        const handleMissing = () => {
+            if (onMissing) {
+                onMissing();
+            }
+            else {
+                this.#handleNotFound(req, res);
+            }
+        };
+        const serveOr405 = (targetPath, targetStats) => {
+            if (req.method !== 'GET' && req.method !== 'HEAD') {
+                res.setHeader('Allow', 'GET, HEAD');
+                this.#errorHandler(res, 405, 'Method Not Allowed');
+                return;
+            }
+            this.#serveFile(targetPath, targetStats, req, res);
+        };
         try {
             const pathWithoutQuery = (req.url || '/').split('?')[0];
             pathname = decodeURIComponent(pathWithoutQuery);
@@ -634,6 +676,10 @@ export class CoreRoute {
         const resolvedRoot = path.resolve(this.#staticFolder);
         const resolvedPath = path.resolve(resolvedRoot, `.${pathname}`);
         if (resolvedPath !== resolvedRoot && !resolvedPath.startsWith(resolvedRoot + path.sep)) {
+            if (onMissing) {
+                onMissing();
+                return;
+            }
             this.#errorHandler(res, 403, "Forbidden");
             return;
         }
@@ -641,51 +687,58 @@ export class CoreRoute {
         const segments = relativePath.split(path.sep);
         const hasHiddenSegment = segments.some((segment, index) => segment.startsWith('.') && !(index === 0 && segment === '.well-known'));
         if (hasHiddenSegment) {
+            if (onMissing) {
+                onMissing();
+                return;
+            }
             this.#errorHandler(res, 403, "Forbidden");
             return;
         }
-        // Resolve symlinks on both the static root and target path
         fs.realpath(resolvedRoot, (rootErr, realRoot) => {
             if (rootErr) {
-                this.#handleNotFound(req, res);
+                handleMissing();
                 return;
             }
             fs.realpath(resolvedPath, (pathErr, realPath) => {
                 if (pathErr) {
-                    this.#handleNotFound(req, res);
+                    handleMissing();
                     return;
                 }
                 if (realPath !== realRoot && !realPath.startsWith(realRoot + path.sep)) {
+                    if (onMissing) {
+                        onMissing();
+                        return;
+                    }
                     this.#errorHandler(res, 403, "Forbidden");
                     return;
                 }
                 fs.stat(realPath, (statErr, stats) => {
                     if (statErr) {
-                        this.#handleNotFound(req, res);
+                        handleMissing();
                         return;
                     }
                     if (stats.isDirectory()) {
                         const indexPath = path.join(realPath, 'index.html');
                         fs.realpath(indexPath, (indexRealErr, realIndexPath) => {
                             if (indexRealErr || (realIndexPath !== realRoot && !realIndexPath.startsWith(realRoot + path.sep))) {
-                                this.#handleNotFound(req, res);
+                                handleMissing();
                                 return;
                             }
                             fs.stat(realIndexPath, (indexStatErr, indexStats) => {
                                 if (!indexStatErr && indexStats.isFile()) {
-                                    this.#serveFile(realIndexPath, indexStats, req, res);
+                                    serveOr405(realIndexPath, indexStats);
                                 }
                                 else {
-                                    this.#handleNotFound(req, res);
+                                    handleMissing();
                                 }
                             });
                         });
                     }
                     else if (stats.isFile()) {
-                        this.#serveFile(realPath, stats, req, res);
+                        serveOr405(realPath, stats);
                     }
                     else {
-                        this.#handleNotFound(req, res);
+                        handleMissing();
                     }
                 });
             });
@@ -753,7 +806,6 @@ export class CoreRoute {
                 return;
             }
             if (startStr === '') {
-                // Suffix byte-range-spec: bytes=-500 (last 500 bytes)
                 const suffixLength = Number(endStr);
                 if (!Number.isSafeInteger(suffixLength) || suffixLength <= 0) {
                     res.writeHead(416, {
@@ -798,28 +850,37 @@ export class CoreRoute {
         const stream = stats.size > 0
             ? fs.createReadStream(filePath, { start, end })
             : fs.createReadStream(filePath);
-        stream.on('open', () => {
-            if (!res.headersSent) {
-                res.writeHead(statusCode, baseHeaders);
-            }
-            pipeline(stream, res, (err) => {
-                if (err && err.code !== 'ERR_STREAM_PREMATURE_CLOSE') {
-                    console.error('CoreRoute static stream error:', err);
-                }
-            });
-        });
-        stream.on('error', (err) => {
+        const onPreOpenError = (err) => {
             if (err.code === 'EACCES' || err.code === 'ENOENT') {
                 this.#handleNotFound(req, res);
                 return;
             }
             console.error('CoreRoute - Static file stream error:', err);
             if (!res.headersSent) {
-                this.#errorHandler(res, 500, "Internal Server Error");
+                this.#errorHandler(res, 500, 'Internal Server Error');
             }
             else {
                 res.destroy();
             }
+        };
+        stream.once('error', onPreOpenError);
+        stream.once('open', () => {
+            stream.removeListener('error', onPreOpenError);
+            if (res.destroyed || res.writableEnded) {
+                stream.destroy();
+                return;
+            }
+            if (!res.headersSent) {
+                res.writeHead(statusCode, baseHeaders);
+            }
+            pipeline(stream, res, (err) => {
+                if (err &&
+                    err.code !== 'ERR_STREAM_PREMATURE_CLOSE' &&
+                    err.code !== 'ECONNRESET' &&
+                    err.code !== 'EPIPE') {
+                    console.error('CoreRoute static stream error:', err);
+                }
+            });
         });
     }
     /**
@@ -833,7 +894,7 @@ export class CoreRoute {
      */
     #errorHandler(res, httpCode, message) {
         res.writeHead(httpCode, {
-            'Content-Type': 'text/plain',
+            'Content-Type': 'text/plain; charset=utf-8',
             'X-Content-Type-Options': 'nosniff'
         });
         res.end(message);
@@ -877,13 +938,17 @@ export class CoreRoute {
         if (handlers.length === 0) {
             throw new Error('CoreRoute: At least one handler is required for a route.');
         }
-        if (handlers.length === 1) {
-            return handlers[0];
-        }
         return async (req, res) => {
             for (const handler of handlers) {
                 const shouldContinue = await handler(req, res);
-                if (res.writableEnded || shouldContinue === false) {
+                if (res.writableEnded) {
+                    return;
+                }
+                if (shouldContinue === false) {
+                    if (!res.headersSent) {
+                        console.error('CoreRoute: guard returned false without sending a response.');
+                        res.status(500).send('Internal Server Error');
+                    }
                     return;
                 }
             }
@@ -900,6 +965,8 @@ export class CoreRoute {
      */
     #handleException(error, req, res, coreRes) {
         if (res.headersSent) {
+            console.error('CoreRoute - Handler error after headers were sent:', error);
+            res.destroy();
             return;
         }
         if (!this.#errorCallback) {
@@ -915,6 +982,9 @@ export class CoreRoute {
                     if (!res.headersSent) {
                         this.#errorHandler(res, 500, "Internal Server Error");
                     }
+                    else {
+                        res.destroy();
+                    }
                 });
             }
         }
@@ -922,6 +992,9 @@ export class CoreRoute {
             console.error('CoreRoute - Unhandled error in onError hook:', hookError);
             if (!res.headersSent) {
                 this.#errorHandler(res, 500, "Internal Server Error");
+            }
+            else {
+                res.destroy();
             }
         }
     }
@@ -942,6 +1015,10 @@ export class CoreRoute {
         }
         const coreRes = new CoreRouteResponse(res);
         try {
+            if (!req.params)
+                req.params = Object.create(null);
+            if (!req.query)
+                req.query = Object.create(null);
             const result = this.#notFoundCallback(req, coreRes);
             if (this.#isPromise(result)) {
                 result.catch((error) => {

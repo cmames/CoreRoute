@@ -62,12 +62,16 @@ Written entirely in TypeScript for native ESM, CoreRoute provides an intuitive A
   * Default `X-Content-Type-Options: nosniff` header set on static files, error responses, `res.json()`, and `res.send()` to prevent MIME sniffing.
   * Built-in protection against directory traversal attacks (`../`), symlink escapes (`fs.realpath()`), null bytes, malformed URLs, and hidden dotfiles (such as `.env` or `.htaccess`).
   * Safe error handling that logs internal exceptions server-side without leaking stack traces or internal details to clients.
-  * Built-in JSON body parser (`CoreRoute.parseJson({ maxBytes })`) with `Content-Type` validation (`415`), early `Content-Length` rejection, and graceful stream termination via `res.onFinish()` after the `413` response flushes (default: 1 MiB).
+  * Built-in JSON body parser (`CoreRoute.parseJson({ maxBytes })`) with strict MIME-type validation (`415` expecting `application/json`), early `Content-Length` rejection, and graceful stream termination via `res.onFinish()` after the `413` response flushes (default: 1 MiB).
   * Default server timeouts (`headersTimeout`: 10s, `requestTimeout`: 30s, `keepAliveTimeout`: 5s) configured in `listen()` to mitigate Slowloris attacks (customizable via `getServerInstance()`).
+  * Static files are served exclusively for `GET` and `HEAD` requests (other methods receive `405 Method Not Allowed` with `Allow: GET, HEAD`).
+  * Rejects protocol-relative URLs starting with `//` (`400 Bad Request`) to prevent reverse-proxy path bypasses.
+
 ---
 * **Built-in CORS and HTTPS Support:**
-  * Sensible default CORS headers customizable globally via `setCors()` and inspectable via `getCors()`.
+  * Sensible default CORS headers customizable globally via `setCors()` and inspectable via `getCors()`. When `Access-Control-Allow-Origin` is set to an array of origins, CoreRoute echoes back only the matching `Origin` header and adds `Vary: Origin`.
   * Native HTTPS support by passing `https.ServerOptions` to `listen()`.
+
 ---
 * **Graceful Server Shutdown:**
   * Stop accepting new connections and close the server cleanly with `await router.close()` (pass `true` to forcefully close active keep-alive connections via `closeAllConnections()`).
@@ -264,7 +268,7 @@ You can then modify the source code, **ensuring you run linting and tests after 
 
 [back](#table-of-contents)
 
-For detailed API documentation, please refer to the generated documentation in the [**docs**](https://github.com/cmames/CoreRoute/blob/main/docs/markdown/globals.md) folders on Github or [**httml**](https://cmames.github.io/CoreRoute/html/index.html). You can find information about all classes, methods, and types available in CoreRoute within the documentation.
+For detailed API documentation, please refer to the generated documentation in the [**docs**](https://github.com/cmames/CoreRoute/blob/main/docs/markdown/globals.md) folders on Github or [**html**](https://cmames.github.io/CoreRoute/html/index.html). You can find information about all classes, methods, and types available in CoreRoute within the documentation.
 
 ## Maintenance
 
@@ -276,7 +280,7 @@ CoreRoute is intentionally minimal and zero-dependency. Infrequent commits refle
 
 [back](#table-of-contents)
 
-TThis project is licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) - see the [LICENSE](_media/LICENSE) and [NOTICE](_media/NOTICE) files for details.
+This project is licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) - see the [LICENSE](_media/LICENSE) and [NOTICE](_media/NOTICE) files for details.
 
 ## Author
 
